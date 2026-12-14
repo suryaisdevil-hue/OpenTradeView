@@ -64,7 +64,8 @@ const IndexCandleCard = memo(function IndexCandleCard({ card, colorScheme, onSel
   const plotB = 113;
   const plotH = plotB - plotT;
 
-  const { minP, maxP, yTicks, mappedCandles } = useMemo(() => {
+  const isExtendedTimeline = Boolean(card.session_badge) && card.candles.length > 0;
+  const { minP, maxP, yTicks, mappedCandles, extTicks } = useMemo(() => {
     const prices: number[] = [];
     for (const c of card.candles) {
       prices.push(c.low, c.high);
@@ -77,14 +78,21 @@ const IndexCandleCard = memo(function IndexCandleCard({ card, colorScheme, onSel
     const lo = rawMin - span * 0.1;
     const hi = rawMax + span * 0.1;
     const ticks = [0, 0.25, 0.5, 0.75, 1].map((r) => hi - r * (hi - lo));
+    const count = card.candles.length;
     const slotW = plotW / 26;
     const mapped = card.candles.map((c, idx) => {
-      const slot = getEtSlotIndex(c.ts);
-      const cx = plotL + (slot + 0.5) * slotW;
+      const cx = isExtendedTimeline
+        ? plotL + ((idx + 0.5) / Math.max(1, count)) * plotW
+        : plotL + (getEtSlotIndex(c.ts) + 0.5) * slotW;
       return { ...c, idx, cx };
     });
-    return { minP: lo, maxP: hi, yTicks: ticks, mappedCandles: mapped };
-  }, [card.candles, card.prev_close, card.price, plotL, plotW]);
+    const dynaTicks = isExtendedTimeline && count >= 2
+      ? [0, Math.floor((count - 1) * 0.33), Math.floor((count - 1) * 0.66), count - 1]
+          .filter((v, i, arr) => arr.indexOf(v) === i)
+          .map((i) => ({ x: mapped[i].cx, label: formatEtTime(mapped[i].ts) }))
+      : [];
+    return { minP: lo, maxP: hi, yTicks: ticks, mappedCandles: mapped, extTicks: dynaTicks };
+  }, [card.candles, card.prev_close, card.price, isExtendedTimeline, plotL, plotW]);
 
   const toY = (v: number) => plotT + ((maxP - v) / Math.max(maxP - minP, 1e-6)) * plotH;
   const relVol = card.rel_volume ?? null;
@@ -93,19 +101,21 @@ const IndexCandleCard = memo(function IndexCandleCard({ card, colorScheme, onSel
   const hoveredCandle = hoverIdx !== null ? mappedCandles[hoverIdx] : null;
   const latestPrice = hoveredCandle ? hoveredCandle.close : card.price;
 
+  const targetSymbol = card.chart_symbol || card.symbol;
+
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={() => onSelect(card.symbol)}
+      onClick={() => onSelect(targetSymbol)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onSelect(card.symbol);
+          onSelect(targetSymbol);
         }
       }}
       data-testid={`overview-index-${card.symbol}`}
-      title={`点击切换主图查看 ${card.name} (${card.symbol})`}
+      title={`点击切换主图查看 ${card.name} (${targetSymbol})`}
       className="rounded-md border border-[#242b3b] bg-[#161b26] hover:border-[#3c4a66] transition px-2.5 py-2 cursor-pointer flex flex-col justify-between select-none"
     >
       <div className="flex items-baseline justify-between gap-1.5 mb-1 min-w-0">
@@ -114,6 +124,11 @@ const IndexCandleCard = memo(function IndexCandleCard({ card, colorScheme, onSel
             {card.symbol === "^RUT" ? "RUSSELL 2K" : card.name}
           </span>
           <span className="text-[10px] text-[#8b95a7] whitespace-nowrap shrink-0">{card.date_label}</span>
+          {card.session_badge && (
+            <span className="px-1 rounded bg-[#a855f7]/20 text-[#d8b4fe] text-[8.5px] font-semibold whitespace-nowrap shrink-0">
+              {card.session_badge}
+            </span>
+          )}
         </div>
         <div className="font-mono text-[11px] font-semibold shrink-0 whitespace-nowrap" style={{ color: headlineColor }}>
           {hoveredCandle ? (
@@ -167,17 +182,14 @@ const IndexCandleCard = memo(function IndexCandleCard({ card, colorScheme, onSel
           );
         })}
 
-        {HOUR_TICKS.map((ht) => {
-          const gx = plotL + (ht.slot / 26) * plotW;
-          return (
-            <g key={ht.label}>
-              <line x1={gx} y1={plotT} x2={gx} y2={plotB} stroke="#202636" strokeWidth={0.7} strokeDasharray="2 2" />
-              <text x={gx} y={125} textAnchor="middle" fontSize={8} fill="#788398" fontFamily="monospace">
-                {ht.label}
-              </text>
-            </g>
-          );
-        })}
+        {(isExtendedTimeline ? extTicks : HOUR_TICKS.map((ht) => ({ x: plotL + (ht.slot / 26) * plotW, label: ht.label }))).map((ht, i) => (
+          <g key={`${ht.label}-${i}`}>
+            <line x1={ht.x} y1={plotT} x2={ht.x} y2={plotB} stroke="#202636" strokeWidth={0.7} strokeDasharray="2 2" />
+            <text x={ht.x} y={125} textAnchor="middle" fontSize={7.8} fill="#788398" fontFamily="monospace">
+              {ht.label}
+            </text>
+          </g>
+        ))}
 
         {card.prev_close && card.prev_close > 0 && (
           <line
@@ -280,13 +292,14 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
   const [macroShield, setMacroShield] = useState<MacroShieldResponse | null>(null);
   const [positioning, setPositioning] = useState<MarketPositioningResponse | null>(null);
   const [shieldExpanded, setShieldExpanded] = useState(false);
+  const [sessionMode, setSessionMode] = useState<"eth" | "rth">("eth");
   const [loading, setLoading] = useState(false);
 
   const loadOverview = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     try {
       const [ovRes, shRes, posRes] = await Promise.allSettled([
-        api.getMarketOverview(forceRefresh),
+        api.getMarketOverview(forceRefresh, sessionMode),
         api.getMacroShield(forceRefresh),
         api.getMarketPositioning(forceRefresh),
       ]);
@@ -296,14 +309,14 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sessionMode]);
 
   useEffect(() => {
     void loadOverview(false);
     const timer = window.setInterval(() => {
       if (isTabHidden()) return;
       void loadOverview(false);
-    }, 60_000);
+    }, 45_000);
     return () => window.clearInterval(timer);
   }, [loadOverview]);
 
@@ -362,11 +375,24 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
           )}
           {overview && (
             <span className="hidden sm:inline text-[10px] font-mono text-[#7c879b]">
-              全美 {overview.breadth.advancing.total.toLocaleString()} 只股票样本 · 更新 {formatEtTime(overview.updated_at)} ET
+              {overview.session_label ? `${overview.session_label} · ` : ""}全美 {overview.breadth.advancing.total.toLocaleString()} 只股票样本 · 更新 {formatEtTime(overview.updated_at)} ET
             </span>
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex rounded border border-[var(--tv-border)] bg-[#181d29] overflow-hidden text-[10px]" title="切换盘外/夜盘期货 (ETH) 与仅常规盘中 (RTH)">
+            {(["eth", "rth"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                data-testid={`overview-session-${m}`}
+                onClick={() => setSessionMode(m)}
+                className={`px-1.5 py-0.5 cursor-pointer ${sessionMode === m ? "bg-[var(--tv-accent)] text-white font-semibold" : "text-[#9ca3af] hover:text-white"}`}
+              >
+                {m.toUpperCase()}
+              </button>
+            ))}
+          </div>
           {!embeddedInHeatmap && (
             <button
               type="button"

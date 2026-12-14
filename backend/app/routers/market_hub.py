@@ -1,5 +1,7 @@
 """市场全景与大盘云图路由（筛选器、日历、聚合新闻、Treemap 云图与预设管理）。"""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.models import (
@@ -62,9 +64,10 @@ async def get_market_heatmap(
     request: Request,
     preset: str = Query(default="sp_core"),
     group_id: str = Query(default="all"),
+    session_mode: Literal["eth", "rth"] = Query(default="eth"),
 ):
     hub = request.app.state.market_hub
-    return await hub.get_heatmap(preset=preset, group_id=group_id)
+    return await hub.get_heatmap(preset=preset, group_id=group_id, session_mode=session_mode)
 
 
 @router.get("/api/market/heatmap/sparklines", response_model=HeatmapSparklinesResponse)
@@ -82,9 +85,10 @@ async def get_market_heatmap_sparklines(
 async def get_market_overview(
     request: Request,
     refresh: bool = Query(default=False),
+    session_mode: Literal["eth", "rth"] = Query(default="eth"),
 ):
     hub = request.app.state.market_hub
-    return await hub.get_market_overview(refresh=refresh)
+    return await hub.get_market_overview(refresh=refresh, session_mode=session_mode)
 
 
 @router.get("/api/market/gex/{symbol}", response_model=GexLevelsResponse)

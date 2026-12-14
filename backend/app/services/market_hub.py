@@ -28,10 +28,12 @@ from app.providers.base import MarketDataProvider
 from app.providers.composite import CompositeMarketDataProvider
 from app.providers.gex import GexProvider
 from app.providers.market_map import (
-    FULL_MAP_PRESETS, fetch_market_overview, fetch_tv_market_map, fetch_yahoo_sparklines, normalize_tv_ticker,
+    FULL_MAP_PRESETS, apply_overnight_heatmap_overlay, fetch_market_overview, fetch_tv_market_map,
+    fetch_yahoo_sparklines, normalize_tv_ticker,
 )
+from app.providers.overnight import fetch_robinhood_quotes_batch, fetch_watchlist_overnight_entries
 from app.providers.yahoo import YahooProvider
-from app.sessions import is_crypto_symbol
+from app.sessions import SESSION_LABELS, classify_us_equity_session, is_crypto_symbol
 
 
 @dataclass(frozen=True)
@@ -349,9 +351,9 @@ class MarketHubService:
     def __init__(self, provider: MarketDataProvider, db_path: str) -> None:
         self._provider, self._db_path = provider, db_path
         self._snap_cache: TTLCache[str, _SymbolSnap] = TTLCache(maxsize=512, default_ttl=120)
-        self._full_map_cache: TTLCache[str, HeatmapResponse] = TTLCache(maxsize=16, default_ttl=60)
+        self._full_map_cache: TTLCache[str, HeatmapResponse] = TTLCache(maxsize=24, default_ttl=30)
         self._spark_cache: TTLCache[str, HeatmapSparklineItemModel] = TTLCache(maxsize=1024, default_ttl=180)
-        self._overview_cache: TTLCache[str, MarketOverviewResponse] = TTLCache(maxsize=4, default_ttl=45)
+        self._overview_cache: TTLCache[str, MarketOverviewResponse] = TTLCache(maxsize=6, default_ttl=30)
         self._news_cache: TTLCache[str, AggregatedNewsResponse] = TTLCache(maxsize=128, default_ttl=300)
         self._calendar_cache: TTLCache[str, CalendarResponse] = TTLCache(maxsize=32, default_ttl=900)
         self._macro_shield_cache: TTLCache[str, MacroShieldResponse] = TTLCache(maxsize=2, default_ttl=300)
@@ -554,12 +556,17 @@ class MarketHubService:
         sectors.sort(key=lambda s: s.total_market_cap, reverse=True)
         return sectors
 
-    async def get_heatmap(self, preset: str = "sp_core", group_id: str = "all") -> HeatmapResponse:
+    async def get_heatmap(self, preset: str = "sp_core", group_id: str = "all", session_mode: Literal["eth", "rth"] = "eth") -> HeatmapResponse:
+        now_session, _ = classify_us_equity_session(int(time.time()))
+        eff_session = now_session if session_mode == "eth" else "regular"
+        eff_label = SESSION_LABELS.get(eff_session, "盘中") if session_mode == "eth" else "仅盘中(RTH)"
+
         if preset in FULL_MAP_PRESETS:
-            if (cached := self._full_map_cache.get(preset)) is not None:
+            cache_key = f"{preset}:{session_mode}"
+            if (cached := self._full_map_cache.get(cache_key)) is not None:
                 return cached
             try:
-                preset_name, raw_items = await fetch_tv_market_map(preset)
+                preset_name, raw_items, tv_session, tv_label = await fetch_tv_market_map(preset, session_mode=session_mode)
                 if raw_items:
                     sectors = self._build_heatmap_sectors(raw_items)
                     resp = HeatmapResponse(
@@ -569,8 +576,11 @@ class MarketHubService:
                         updated_at=int(time.time()),
                         total_items=sum(len(s.items) for s in sectors),
                         sectors=sectors,
+                        session=tv_session,
+                        session_label=tv_label,
+                        session_mode=session_mode,
                     )
-                    self._full_map_cache.set(preset, resp)
+                    self._full_map_cache.set(cache_key, resp)
                     return resp
             except Exception:
                 pass
@@ -596,6 +606,9 @@ class MarketHubService:
                 updated_at=int(time.time()),
                 total_items=sum(len(s.items) for s in sectors),
                 sectors=sectors,
+                session=eff_session,
+                session_label=eff_label,
+                session_mode=session_mode,
             )
 
         wl_rows = self._load_watchlist_rows()
@@ -620,8 +633,31 @@ class MarketHubService:
             for sym in dict.fromkeys(symbols)
             if (s := snaps.get(sym)) is not None
         ]
+        # 自定义云图/自选云图在 ETH 盘外同样叠加夜盘/扩展盘实时报价
+        if session_mode == "eth" and eff_session in ("overnight", "pre", "post") and raw_items and isinstance(self._provider, (YahooProvider, CompositeMarketDataProvider)):
+            try:
+                top_syms = [it.symbol for it in raw_items[:120]]
+                ov_res, rh_res = await asyncio.wait_for(
+                    asyncio.gather(
+                        fetch_watchlist_overnight_entries(top_syms),
+                        fetch_robinhood_quotes_batch(top_syms),
+                        return_exceptions=True,
+                    ),
+                    timeout=6.0,
+                )
+                apply_overnight_heatmap_overlay(
+                    raw_items,
+                    ov_res if isinstance(ov_res, dict) else {},
+                    rh_res if isinstance(rh_res, dict) else {},
+                )
+            except Exception:
+                pass
         sectors = self._build_heatmap_sectors(raw_items)
-        return HeatmapResponse(preset_id=preset, preset_name=preset_name, kind=kind, updated_at=int(time.time()), total_items=sum(len(s.items) for s in sectors), sectors=sectors)
+        return HeatmapResponse(
+            preset_id=preset, preset_name=preset_name, kind=kind, updated_at=int(time.time()),
+            total_items=sum(len(s.items) for s in sectors), sectors=sectors,
+            session=eff_session, session_label=eff_label, session_mode=session_mode,
+        )
 
     async def get_heatmap_sparklines(self, symbols: list[str], period: str = "1d") -> HeatmapSparklinesResponse:
         clean_syms = list(dict.fromkeys(normalize_tv_ticker(s) for s in symbols if s and s.strip()))[:24]
@@ -642,11 +678,12 @@ class MarketHubService:
                 pass
         return HeatmapSparklinesResponse(period=period, items=items)
 
-    async def get_market_overview(self, refresh: bool = False) -> MarketOverviewResponse:
-        if not refresh and (cached := self._overview_cache.get("us")) is not None:
+    async def get_market_overview(self, refresh: bool = False, session_mode: Literal["eth", "rth"] = "eth") -> MarketOverviewResponse:
+        cache_key = f"us:{session_mode}"
+        if not refresh and (cached := self._overview_cache.get(cache_key)) is not None:
             return cached
-        overview = await fetch_market_overview()
-        self._overview_cache.set("us", overview)
+        overview = await fetch_market_overview(session_mode=session_mode)
+        self._overview_cache.set(cache_key, overview)
         return overview
 
     async def get_gex_levels(self, symbol: str, refresh: bool = False) -> GexLevelsResponse:

@@ -214,12 +214,17 @@ export interface HeatmapSector {
   name: string; total_market_cap: number; total_dollar_volume: number;
   avg_change_percent: number; items: HeatmapItem[]; industries?: HeatmapIndustry[];
 }
-export interface HeatmapResponse { preset_id: string; preset_name: string; kind: string; updated_at: number; total_items: number; sectors: HeatmapSector[]; }
+export interface HeatmapResponse {
+  preset_id: string; preset_name: string; kind: string; updated_at: number;
+  total_items: number; sectors: HeatmapSector[];
+  session?: string; session_label?: string; session_mode?: "eth" | "rth";
+}
 export interface HeatmapSparklineItem { symbol: string; prev_close: number | null; closes: number[]; }
 export interface HeatmapSparklinesResponse { period: string; items: Record<string, HeatmapSparklineItem>; }
 export interface MarketIndexCandle { ts: number; open: number; high: number; low: number; close: number; volume: number; }
 export interface MarketIndexCard {
   symbol: string; etf_symbol: string; name: string; date_label: string;
+  chart_symbol?: string; session_badge?: string;
   price: number | null; prev_close: number | null; change: number | null;
   change_percent: number; rel_volume: number | null; candles: MarketIndexCandle[];
 }
@@ -228,7 +233,10 @@ export interface MarketBreadth {
   advancing: MarketBreadthPair; new_high_low: MarketBreadthPair; sma50: MarketBreadthPair; sma200: MarketBreadthPair;
   bull_pct: number; bear_pct: number; sentiment_series: number[];
 }
-export interface MarketOverviewResponse { updated_at: number; indices: MarketIndexCard[]; breadth: MarketBreadth; }
+export interface MarketOverviewResponse {
+  updated_at: number; indices: MarketIndexCard[]; breadth: MarketBreadth;
+  session?: string; session_label?: string; session_mode?: "eth" | "rth";
+}
 export interface GexStrike { strike: number; call_oi: number; put_oi: number; call_gex_m: number; put_gex_m: number; net_gex_m: number; }
 export interface GexLevelsResponse {
   symbol: string; resolved_symbol: string; supported: boolean; updated_at: number;

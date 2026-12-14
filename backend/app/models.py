@@ -346,6 +346,7 @@ class HeatmapSectorModel(BaseModel):
 class HeatmapResponse(BaseModel):
     preset_id: str; preset_name: str; kind: str; updated_at: int
     total_items: int; sectors: list[HeatmapSectorModel]
+    session: str = "regular"; session_label: str = "盘中"; session_mode: Literal["eth", "rth"] = "eth"
 
 
 class HeatmapSparklineItemModel(BaseModel):
@@ -362,6 +363,7 @@ class MarketIndexCandleModel(BaseModel):
 
 class MarketIndexCardModel(BaseModel):
     symbol: str; etf_symbol: str; name: str; date_label: str = ""
+    chart_symbol: str = ""; session_badge: str = ""
     price: float | None = None; prev_close: float | None = None
     change: float | None = None; change_percent: float = 0.0; rel_volume: float | None = None
     candles: list[MarketIndexCandleModel] = Field(default_factory=list)
@@ -384,6 +386,9 @@ class MarketOverviewResponse(BaseModel):
     updated_at: int
     indices: list[MarketIndexCardModel]
     breadth: MarketBreadthModel
+    session: str = "regular"
+    session_label: str = "盘中"
+    session_mode: Literal["eth", "rth"] = "eth"
 
 
 class ScreenerRowModel(BaseModel):

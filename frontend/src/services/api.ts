@@ -157,12 +157,12 @@ export const api = {
   getMarketCalendar: (scope: "watchlist" | "core" = "watchlist") => request<CalendarResponse>(`/api/market/calendar?scope=${enc(scope)}`),
   getMarketNews: (scope: "watchlist" | "symbol" = "watchlist", symbol = "AAPL") =>
     request<AggregatedNewsResponse>(`/api/market/news?scope=${enc(scope)}&symbol=${enc(symbol)}`),
-  getMarketHeatmap: (preset = "sp500", groupId = "all") =>
-    request<HeatmapResponse>(`/api/market/heatmap?preset=${enc(preset)}&group_id=${enc(groupId)}`),
+  getMarketHeatmap: (preset = "sp500", groupId = "all", sessionMode: "eth" | "rth" = "eth") =>
+    request<HeatmapResponse>(`/api/market/heatmap?preset=${enc(preset)}&group_id=${enc(groupId)}&session_mode=${enc(sessionMode)}`),
   getHeatmapSparklines: (symbols: string[], period: HeatmapPerfPeriod = "1d") =>
     request<HeatmapSparklinesResponse>(`/api/market/heatmap/sparklines?symbols=${enc(symbols.join(","))}&period=${enc(period)}`),
-  getMarketOverview: (refresh = false) =>
-    request<MarketOverviewResponse>(`/api/market/overview${refresh ? "?refresh=true" : ""}`),
+  getMarketOverview: (refresh = false, sessionMode: "eth" | "rth" = "eth") =>
+    request<MarketOverviewResponse>(`/api/market/overview?session_mode=${enc(sessionMode)}${refresh ? "&refresh=true" : ""}`),
   getGexLevels: (symbol: string, refresh = false) =>
     request<GexLevelsResponse>(`/api/market/gex/${enc(symbol)}${refresh ? "?refresh=true" : ""}`),
   getMarketPositioning: (refresh = false) =>

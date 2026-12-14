@@ -15,6 +15,7 @@ import {
 } from "../utils/heatmapTheme";
 import { formatPrice } from "../utils/time";
 import { computeNestedSectorTreemap, getItemPerfPercent, type NestedSectorTreemapLayout, type TreemapRect } from "../utils/treemapLayout";
+import { isTabHidden } from "../utils/tabVisibility";
 import { HeatmapHoverCard } from "./HeatmapHoverCard";
 import { MarketOverviewPanel } from "./MarketOverviewPanel";
 import { ModalShell } from "./ui/Primitives";
@@ -211,6 +212,7 @@ export function MarketHeatmapView({ mode = "drawer", onSelectSymbol }: { mode?: 
   );
 
   const [presetId, setPresetId] = useState("sp500");
+  const [sessionMode, setSessionMode] = useState<"eth" | "rth">("eth");
   const [perfPeriod, setPerfPeriod] = useState<HeatmapPerfPeriod>("1d");
   const [weightMode, setWeightMode] = useState<HeatmapWeightMode>("market_cap");
   const [focusedSector, setFocusedSector] = useState<string | null>(null);
@@ -237,18 +239,23 @@ export function MarketHeatmapView({ mode = "drawer", onSelectSymbol }: { mode?: 
   const loadHeatmap = useCallback(async () => {
     setLoading(true);
     try {
-      setHeatmap(await api.getMarketHeatmap(presetId, activeWatchlistGroupId));
+      setHeatmap(await api.getMarketHeatmap(presetId, activeWatchlistGroupId, sessionMode));
     } catch {
       setHeatmap(null);
     } finally {
       setLoading(false);
     }
-  }, [presetId, activeWatchlistGroupId]);
+  }, [presetId, activeWatchlistGroupId, sessionMode]);
 
   useEffect(() => {
     setFocusedSector(null);
     setHoveredState(null);
     void loadHeatmap();
+    const timer = window.setInterval(() => {
+      if (isTabHidden()) return;
+      void loadHeatmap();
+    }, 45_000);
+    return () => window.clearInterval(timer);
   }, [loadHeatmap]);
 
   useEffect(() => {
@@ -551,6 +558,26 @@ export function MarketHeatmapView({ mode = "drawer", onSelectSymbol }: { mode?: 
                 <span key={v} className="w-3.5 h-2.5 rounded-[2px] border border-black/30" style={{ backgroundColor: getHeatmapTileColor(v, colorScheme, maxScale) }} />
               ))}
               <span>+{maxScale}%</span>
+            </div>
+          )}
+          {mode === "fullscreen" && (
+            <div className="flex items-center gap-1 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] overflow-hidden text-[10px]" title="ETH 包含盘前/盘后/夜盘实时更新；RTH 仅展示常规交易日收盘">
+              {(["eth", "rth"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  data-testid={`heatmap-session-${m}`}
+                  onClick={() => setSessionMode(m)}
+                  className={`px-1.5 py-1 cursor-pointer ${sessionMode === m ? "bg-[var(--tv-accent)] text-white font-semibold" : "text-[var(--tv-text-muted)] hover:text-white"}`}
+                >
+                  {m === "eth" ? "ETH 夜盘/盘外" : "RTH 盘中"}
+                </button>
+              ))}
+              {heatmap?.session_label && (
+                <span className="px-1.5 py-0.5 text-[9.5px] font-mono text-[#a855f7] border-l border-[var(--tv-border)]">
+                  {heatmap.session_label}
+                </span>
+              )}
             </div>
           )}
           {mode === "fullscreen" && (

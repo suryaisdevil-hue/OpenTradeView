@@ -191,24 +191,26 @@ def classify_bar_session(symbol: str, ts_utc: int, interval: str = "5m") -> tupl
     return classify_us_equity_session(ts_utc)
 
 
+SESSION_LABELS: dict[str, str] = {
+    "overnight": "夜盘",
+    "pre": "盘前",
+    "regular": "盘中",
+    "post": "盘后",
+    "maintenance": "每日维护",
+    "closed": "休市",
+    "24x7": "7×24",
+    "futures": "连续交易",
+}
+
+
 def get_current_market_status(symbol: str, now_ts: int | None = None) -> dict[str, str]:
     """返回当前时刻的市场状态和中文标签。"""
     ts = now_ts if now_ts is not None else int(datetime.now(timezone.utc).timestamp())
     market_type = detect_market_type(symbol)
     session, trade_date = classify_bar_session(symbol, ts, interval="1m")
-    label_map = {
-        "overnight": "夜盘",
-        "pre": "盘前",
-        "regular": "盘中",
-        "post": "盘后",
-        "maintenance": "每日维护",
-        "closed": "休市",
-        "24x7": "7×24",
-        "futures": "连续交易",
-    }
     return {
         "market_type": market_type,
         "session": session,
-        "session_label": label_map.get(session, session),
+        "session_label": SESSION_LABELS.get(session, session),
         "trade_date": trade_date,
     }
