@@ -169,7 +169,7 @@ async def test_quant_engine_macro_shield_blocks_long_in_defensive(tmp_path):
             return QuantInstrumentRuleModel(inst_id=sym, inst_type="SWAP")
 
     class _FakeHub:
-        async def get_macro_shield(self, force_refresh: bool = False):
+        async def get_macro_shield(self, refresh: bool = False):
             from app.models import MacroShieldResponse
             return MacroShieldResponse(
                 updated_at=1_797_000_000,

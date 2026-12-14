@@ -1760,7 +1760,7 @@ class QuantEngine(PeriodicTask):
                 try:
                     gcfg = self.get_global_config()
                     if gcfg.macro_shield_enabled:
-                        shield = await self.market_hub.get_macro_shield(force_refresh=False)
+                        shield = await self.market_hub.get_macro_shield(refresh=False)
                         if shield.regime == "DEFENSIVE" and not shield.allow_new_long:
                             state["last_note"] = f"宏观风控护盾触发防守警戒（评分 {shield.score:.0f}），暂缓 {symbol} 开多"
                             return
