@@ -313,7 +313,7 @@ export default function App() {
         <div className="relative flex-1 min-w-0 h-full flex flex-col">
           {marketOverviewOpen && (
             <Suspense fallback={null}>
-              <div className="max-h-[42vh] overflow-y-auto shrink-0">
+              <div className="max-h-[55vh] overflow-y-auto shrink-0">
                 <MarketOverviewPanel />
               </div>
             </Suspense>

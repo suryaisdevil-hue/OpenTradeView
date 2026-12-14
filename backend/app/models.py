@@ -175,9 +175,31 @@ class BacktestEquityPointModel(BaseModel):
     time: int; equity: float
 
 
+class BacktestGateCheckModel(BaseModel):
+    name: str
+    passed: bool
+    value: str
+    threshold: str
+    severity: Literal["pass", "warn", "fail"]
+
+
+class BacktestGateModel(BaseModel):
+    passed: bool
+    grade: Literal["PASS", "WARN", "FAIL"]
+    sharpe_t_stat: float
+    deflated_sharpe_prob: float
+    n_trials: int = 1
+    summary: str = ""
+    checks: list[BacktestGateCheckModel] = Field(default_factory=list)
+
+
 class BacktestMetricsModel(BaseModel):
-    total_return_pct: float; annual_return_pct: float; win_rate_pct: float; profit_factor: float
-    max_drawdown_pct: float; sharpe_ratio: float; total_trades: int; final_equity: float
+    total_return_pct: float = 0.0; annual_return_pct: float = 0.0; win_rate_pct: float = 0.0; profit_factor: float = 0.0
+    max_drawdown_pct: float = 0.0; sharpe_ratio: float = 0.0; total_trades: int = 0; final_equity: float = 0.0
+    sharpe_t_stat: float = 0.0
+    deflated_sharpe_prob: float = 0.0
+    trial_count: int = 1
+    overfit_gate: BacktestGateModel | None = None
 
 
 class BacktestRunModel(BaseModel):
@@ -324,6 +346,7 @@ class HeatmapSectorModel(BaseModel):
 class HeatmapResponse(BaseModel):
     preset_id: str; preset_name: str; kind: str; updated_at: int
     total_items: int; sectors: list[HeatmapSectorModel]
+    session: str = "regular"; session_label: str = "盘中"; session_mode: Literal["eth", "rth"] = "eth"
 
 
 class HeatmapSparklineItemModel(BaseModel):
@@ -340,6 +363,7 @@ class MarketIndexCandleModel(BaseModel):
 
 class MarketIndexCardModel(BaseModel):
     symbol: str; etf_symbol: str; name: str; date_label: str = ""
+    chart_symbol: str = ""; session_badge: str = ""
     price: float | None = None; prev_close: float | None = None
     change: float | None = None; change_percent: float = 0.0; rel_volume: float | None = None
     candles: list[MarketIndexCandleModel] = Field(default_factory=list)
@@ -362,6 +386,9 @@ class MarketOverviewResponse(BaseModel):
     updated_at: int
     indices: list[MarketIndexCardModel]
     breadth: MarketBreadthModel
+    session: str = "regular"
+    session_label: str = "盘中"
+    session_mode: Literal["eth", "rth"] = "eth"
 
 
 class ScreenerRowModel(BaseModel):
@@ -431,6 +458,7 @@ class QuantGlobalConfigModel(BaseModel):
     telegram_api_base: str = ""
     daily_report_enabled: bool = True
     max_spread_bps: float = 25.0
+    macro_shield_enabled: bool = True
 
 
 class QuantGlobalConfigPatchRequest(BaseModel):
@@ -446,6 +474,7 @@ class QuantGlobalConfigPatchRequest(BaseModel):
     telegram_api_base: str | None = None
     daily_report_enabled: bool | None = None
     max_spread_bps: float | None = Field(default=None, ge=1.0, le=500.0)
+    macro_shield_enabled: bool | None = None
 
 
 class QuantInstrumentRuleModel(BaseModel):
@@ -707,4 +736,103 @@ class QuantDashboardSnapshotModel(BaseModel):
     baskets: list[QuantPresetBasketModel]
     bots: list[QuantBotModel]
     recent_orders: list[QuantOrderModel]
+
+
+class GexStrikeModel(BaseModel):
+    strike: float
+    call_oi: int = 0
+    put_oi: int = 0
+    call_gex_m: float = 0.0
+    put_gex_m: float = 0.0
+    net_gex_m: float = 0.0
+
+
+class GexLevelsResponse(BaseModel):
+    symbol: str
+    resolved_symbol: str
+    supported: bool = True
+    updated_at: int
+    spot: float | None = None
+    spot_source: Literal["cash", "futures_implied", "unavailable"] = "cash"
+    futures_symbol: str | None = None
+    expirations: list[str] = Field(default_factory=list)
+    call_wall: float | None = None
+    put_wall: float | None = None
+    gamma_flip: float | None = None
+    net_gex_m: float = 0.0
+    regime: Literal["POSITIVE_GAMMA", "NEGATIVE_GAMMA", "NEUTRAL"] = "NEUTRAL"
+    put_call_oi_ratio: float | None = None
+    strikes: list[GexStrikeModel] = Field(default_factory=list)
+    note: str = ""
+
+
+class ShortCrowdingSymbolModel(BaseModel):
+    symbol: str
+    short_vol_ratio_5d: float | None = None
+    short_vol_date: str | None = None
+    put_call_oi_ratio: float | None = None
+    gamma_regime: str = "NEUTRAL"
+
+
+class CftcPositioningModel(BaseModel):
+    contract: str
+    name: str
+    report_date: str | None = None
+    lev_net: int | None = None
+    lev_pct_52w: float | None = None
+    am_net: int | None = None
+    am_pct_52w: float | None = None
+
+
+class MarketPositioningResponse(BaseModel):
+    updated_at: int
+    short_crowding: list[ShortCrowdingSymbolModel] = Field(default_factory=list)
+    cftc: list[CftcPositioningModel] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class MacroShieldDimensionModel(BaseModel):
+    key: str
+    label: str
+    score: float
+    max_score: float = 20.0
+    status: Literal["bull", "neutral", "bear"] = "neutral"
+    detail: str = ""
+
+
+class MacroShieldResponse(BaseModel):
+    updated_at: int
+    score: float
+    regime: Literal["OFFENSIVE", "NEUTRAL", "DEFENSIVE"]
+    label: str
+    size_multiplier: float
+    allow_new_long: bool
+    vix: float | None = None
+    summary: str = ""
+    dimensions: list[MacroShieldDimensionModel] = Field(default_factory=list)
+
+
+class SignalScannerItemModel(BaseModel):
+    symbol: str
+    name: str
+    sector: str
+    grade: Literal["A", "B", "C"]
+    side: Literal["left", "right"]
+    tag: str
+    price: float
+    change_percent: float | None = None
+    drawdown_52w_pct: float | None = None
+    rs_vs_spy_20d: float | None = None
+    vol_ratio: float | None = None
+    dist_ma200_pct: float | None = None
+    dist_ma200w_pct: float | None = None
+    vcp_ratio: float | None = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+class SignalScannerResponse(BaseModel):
+    pool: str
+    updated_at: int
+    vix: float | None = None
+    items: list[SignalScannerItemModel] = Field(default_factory=list)
 

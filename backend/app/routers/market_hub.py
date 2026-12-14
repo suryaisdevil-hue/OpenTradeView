@@ -1,17 +1,23 @@
 """市场全景与大盘云图路由（筛选器、日历、聚合新闻、Treemap 云图与预设管理）。"""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.models import (
     AggregatedNewsResponse,
     CalendarResponse,
+    GexLevelsResponse,
     HeatmapPresetCreateRequest,
     HeatmapPresetModel,
     HeatmapPresetUpdateRequest,
     HeatmapResponse,
     HeatmapSparklinesResponse,
+    MacroShieldResponse,
     MarketOverviewResponse,
+    MarketPositioningResponse,
     ScreenerResponse,
+    SignalScannerResponse,
 )
 
 router = APIRouter(tags=["market_hub"])
@@ -58,9 +64,10 @@ async def get_market_heatmap(
     request: Request,
     preset: str = Query(default="sp_core"),
     group_id: str = Query(default="all"),
+    session_mode: Literal["eth", "rth"] = Query(default="eth"),
 ):
     hub = request.app.state.market_hub
-    return await hub.get_heatmap(preset=preset, group_id=group_id)
+    return await hub.get_heatmap(preset=preset, group_id=group_id, session_mode=session_mode)
 
 
 @router.get("/api/market/heatmap/sparklines", response_model=HeatmapSparklinesResponse)
@@ -78,9 +85,51 @@ async def get_market_heatmap_sparklines(
 async def get_market_overview(
     request: Request,
     refresh: bool = Query(default=False),
+    session_mode: Literal["eth", "rth"] = Query(default="eth"),
 ):
     hub = request.app.state.market_hub
-    return await hub.get_market_overview(refresh=refresh)
+    return await hub.get_market_overview(refresh=refresh, session_mode=session_mode)
+
+
+@router.get("/api/market/gex/{symbol}", response_model=GexLevelsResponse)
+async def get_market_gex(
+    request: Request,
+    symbol: str,
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_gex_levels(symbol=symbol, refresh=refresh)
+
+
+@router.get("/api/market/positioning", response_model=MarketPositioningResponse)
+async def get_market_positioning(
+    request: Request,
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_market_positioning(refresh=refresh)
+
+
+@router.get("/api/market/macro-shield", response_model=MacroShieldResponse)
+async def get_market_macro_shield(
+    request: Request,
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_macro_shield(refresh=refresh)
+
+
+@router.get("/api/market/scanner/signals", response_model=SignalScannerResponse)
+async def get_market_signal_scanner(
+    request: Request,
+    pool: str = Query(default="sp_core", pattern="^(sp_core|watchlist|all)$"),
+    grade: str = Query(default="all", pattern="^(all|A|B|C)$"),
+    side: str = Query(default="all", pattern="^(all|left|right)$"),
+    q: str = Query(default=""),
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_signal_scanner(pool=pool, grade=grade, side=side, q=q, refresh=refresh)
 
 
 @router.get("/api/heatmaps", response_model=list[HeatmapPresetModel])

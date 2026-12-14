@@ -12,6 +12,8 @@ import numpy as np
 
 from app.models import (
     BacktestEquityPointModel,
+    BacktestGateCheckModel,
+    BacktestGateModel,
     BacktestMetricsModel,
     BarModel,
     QuantBacktestRequest,
@@ -651,15 +653,159 @@ def _downsample_equity_arrays(ts_list: list[int], eq_list: list[float], max_poin
     return [BacktestEquityPointModel(time=ts_list[i], equity=round(eq_list[i], 4)) for i in sorted(chosen)]
 
 
+def norm_cdf(x: float) -> float:
+    """标准正态分布累计分布函数 Φ(x)。"""
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def norm_ppf(p: float) -> float:
+    """标准正态分布逆累计分布函数（Acklam 有理近似，误差 < 1.15e-9）。"""
+    p = min(1.0 - 1e-12, max(1e-12, float(p)))
+    a = (
+        -3.969683028665376e01,
+        2.209460984245205e02,
+        -2.759285104469687e02,
+        1.383577518672690e02,
+        -3.066479806614716e01,
+        2.506628277459239e00,
+    )
+    b = (
+        -5.447609879822406e01,
+        1.615858368580409e02,
+        -1.556989798598866e02,
+        6.680131188771972e01,
+        -1.328068155288572e01,
+    )
+    c = (
+        -7.784894002430293e-03,
+        -3.223964580411365e-01,
+        -2.400758277161838e00,
+        -2.549732539343734e00,
+        4.374664141464968e00,
+        2.938163982698783e00,
+    )
+    d = (
+        7.784695709041462e-03,
+        3.224671290700398e-01,
+        2.445134137142996e00,
+        3.754408661907416e00,
+    )
+    p_low = 0.02425
+    p_high = 1.0 - p_low
+    if p < p_low:
+        q = math.sqrt(-2.0 * math.log(p))
+        return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0)
+    if p <= p_high:
+        q = p - 0.5
+        r = q * q
+        return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1.0)
+    q = math.sqrt(-2.0 * math.log(1.0 - p))
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0)
+
+
+def compute_overfit_gate(
+    rets: np.ndarray,
+    total_trades: int,
+    max_drawdown_pct: float,
+    profit_factor: float,
+    n_trials: int = 1,
+) -> tuple[float, float, BacktestGateModel]:
+    """计算 Sharpe t-stat、Deflated Sharpe Ratio (DSR) 及 5 项防过拟合门禁。"""
+    n_trials_eff = max(1, int(n_trials))
+    n = int(len(rets))
+    if n < 5:
+        checks = [
+            BacktestGateCheckModel(name="Sharpe t-stat", passed=False, value="0.00", threshold=">= 3.00", severity="fail"),
+            BacktestGateCheckModel(name="DSR 置信度", passed=False, value="0.0%", threshold=">= 95.0%", severity="fail"),
+            BacktestGateCheckModel(name="交易样本量", passed=False, value=f"{total_trades} 笔", threshold=">= 100 笔", severity="fail"),
+            BacktestGateCheckModel(name="盈亏比 PF", passed=False, value=f"{profit_factor:.2f}", threshold=">= 1.20", severity="fail"),
+            BacktestGateCheckModel(name="最大回撤", passed=max_drawdown_pct <= 25.0, value=f"{max_drawdown_pct:.1f}%", threshold="<= 25.0%", severity="pass" if max_drawdown_pct <= 25.0 else "fail"),
+        ]
+        return 0.0, 0.0, BacktestGateModel(
+            passed=False,
+            grade="FAIL",
+            sharpe_t_stat=0.0,
+            deflated_sharpe_prob=0.0,
+            n_trials=n_trials_eff,
+            summary="K 线样本数不足 5 根，无法进行有效统计检验",
+            checks=checks,
+        )
+
+    mean_r = float(np.mean(rets))
+    std_r = float(np.std(rets, ddof=1)) if n > 1 else 0.0
+    if std_r <= 1e-12:
+        sr_hat = 0.0
+        t_stat = 0.0
+        dsr_prob = 0.0 if mean_r <= 0 else 0.5
+    else:
+        sr_hat = mean_r / std_r
+        t_stat = max(-30.0, min(30.0, sr_hat * math.sqrt(n)))
+        centered = (rets - mean_r) / std_r
+        g3 = float(np.mean(centered ** 3))
+        g4 = float(np.mean(centered ** 4)) - 3.0
+        g3 = max(-5.0, min(5.0, g3))
+        g4 = max(-2.0, min(25.0, g4))
+
+        if n_trials_eff <= 1:
+            sr0 = 0.0
+        else:
+            euler_gamma = 0.5772156649015329
+            sr_std = math.sqrt(1.0 / max(1, n - 1))
+            sr0 = sr_std * (
+                (1.0 - euler_gamma) * norm_ppf(1.0 - 1.0 / n_trials_eff)
+                + euler_gamma * norm_ppf(1.0 - 1.0 / (n_trials_eff * math.e))
+            )
+
+        denom_sq = max(1e-6, 1.0 - g3 * sr_hat + ((g4 + 2.0) / 4.0) * sr_hat * sr_hat)
+        z = (sr_hat - sr0) * math.sqrt(max(1, n - 1)) / math.sqrt(denom_sq)
+        dsr_prob = max(0.0, min(1.0, norm_cdf(z)))
+
+    t_sev: Literal["pass", "warn", "fail"] = "pass" if t_stat >= 3.0 else ("warn" if t_stat >= 1.96 else "fail")
+    dsr_sev: Literal["pass", "warn", "fail"] = "pass" if dsr_prob >= 0.95 else ("warn" if dsr_prob >= 0.80 else "fail")
+    tr_sev: Literal["pass", "warn", "fail"] = "pass" if total_trades >= 100 else ("warn" if total_trades >= 30 else "fail")
+    pf_sev: Literal["pass", "warn", "fail"] = "pass" if profit_factor >= 1.20 else ("warn" if profit_factor >= 1.0 else "fail")
+    dd_sev: Literal["pass", "warn", "fail"] = "pass" if max_drawdown_pct <= 25.0 else ("warn" if max_drawdown_pct <= 35.0 else "fail")
+
+    checks = [
+        BacktestGateCheckModel(name="Sharpe t-stat", passed=(t_sev == "pass"), value=f"{t_stat:.2f}", threshold=">= 3.00", severity=t_sev),
+        BacktestGateCheckModel(name="DSR 置信度", passed=(dsr_sev == "pass"), value=f"{dsr_prob * 100:.1f}%", threshold=">= 95.0%", severity=dsr_sev),
+        BacktestGateCheckModel(name="交易样本量", passed=(tr_sev == "pass"), value=f"{total_trades} 笔", threshold=">= 100 笔", severity=tr_sev),
+        BacktestGateCheckModel(name="盈亏比 PF", passed=(pf_sev == "pass"), value=f"{profit_factor:.2f}", threshold=">= 1.20", severity=pf_sev),
+        BacktestGateCheckModel(name="最大回撤", passed=(dd_sev == "pass"), value=f"{max_drawdown_pct:.1f}%", threshold="<= 25.0%", severity=dd_sev),
+    ]
+    fail_cnt = sum(1 for c in checks if c.severity == "fail")
+    warn_cnt = sum(1 for c in checks if c.severity == "warn")
+    if fail_cnt == 0 and warn_cnt <= 1:
+        grade: Literal["PASS", "WARN", "FAIL"] = "PASS"
+        summary = f"通过防过拟合门禁（t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, 试错 N={n_trials_eff}），具备统计显著性"
+    elif fail_cnt <= 1 and t_stat > 0 and dsr_prob >= 0.50:
+        grade = "WARN"
+        summary = f"部分指标处于边缘区间（t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, 试错 N={n_trials_eff}），建议扩大周期或样本后再实盘"
+    else:
+        grade = "FAIL"
+        summary = f"未通过防过拟合门禁（t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, 试错 N={n_trials_eff}），存在噪声/多重试错过拟合风险"
+
+    return round(t_stat, 2), round(dsr_prob, 4), BacktestGateModel(
+        passed=(grade == "PASS"),
+        grade=grade,
+        sharpe_t_stat=round(t_stat, 2),
+        deflated_sharpe_prob=round(dsr_prob, 4),
+        n_trials=n_trials_eff,
+        summary=summary,
+        checks=checks,
+    )
+
+
 def _compute_backtest_metrics_arrays(
     initial_cash: float,
     ts_list: list[int],
     eq_list: list[float],
     trades: list[QuantBacktestTradeModel],
+    n_trials: int = 1,
 ) -> BacktestMetricsModel:
     n = len(eq_list)
     if n == 0:
-        return BacktestMetricsModel(final_equity=round(initial_cash, 2))
+        return BacktestMetricsModel(final_equity=round(initial_cash, 2), trial_count=max(1, int(n_trials)))
     eq_vals = np.maximum(1e-8, np.asarray(eq_list, dtype=np.float64))
     final_eq = float(eq_vals[-1])
     total_ret = ((final_eq - initial_cash) / initial_cash * 100.0) if initial_cash > 0 else 0.0
@@ -674,9 +820,9 @@ def _compute_backtest_metrics_arrays(
     annual_ret = (((max(1e-6, final_eq) / initial_cash) ** (365.0 / days)) - 1.0) * 100.0 if initial_cash > 0 else 0.0
     annual_ret = max(-99.9, min(9999.0, annual_ret))
 
+    rets = np.diff(eq_vals) / eq_vals[:-1] if n >= 2 else np.asarray([], dtype=np.float64)
     sharpe = 0.0
     if n >= 3:
-        rets = np.diff(eq_vals) / eq_vals[:-1]
         std = float(np.std(rets))
         if std > 1e-10:
             bars_per_year = (365.0 * 86400.0) / max(60.0, (t1 - t0) / max(1, n - 1))
@@ -692,6 +838,14 @@ def _compute_backtest_metrics_arrays(
     else:
         profit_factor = 0.0
 
+    t_stat, dsr_prob, gate = compute_overfit_gate(
+        rets=rets,
+        total_trades=len(trades),
+        max_drawdown_pct=max_dd,
+        profit_factor=min(99.0, profit_factor),
+        n_trials=n_trials,
+    )
+
     return BacktestMetricsModel(
         total_return_pct=round(total_ret, 2),
         annual_return_pct=round(annual_ret, 2),
@@ -701,6 +855,10 @@ def _compute_backtest_metrics_arrays(
         sharpe_ratio=round(max(-20.0, min(20.0, sharpe)), 2),
         total_trades=len(trades),
         final_equity=round(final_eq, 2),
+        sharpe_t_stat=t_stat,
+        deflated_sharpe_prob=dsr_prob,
+        trial_count=max(1, int(n_trials)),
+        overfit_gate=gate,
     )
 
 
@@ -840,6 +998,7 @@ def run_quant_backtest_arrays(
     arrays_by_symbol: dict[str, dict[str, np.ndarray]],
     rules_by_symbol: dict[str, QuantInstrumentRuleModel] | None = None,
     funding_by_symbol: dict[str, dict[int, float]] | None = None,
+    n_trials: int = 1,
 ) -> QuantBacktestResponse:
     """
     O(N) 高性能向量化回测引擎（支持 1~10 年 5m 百万级 K 线 + Maker 挂单 + 8h 资金费率 + 状态机保护）。
@@ -1048,7 +1207,7 @@ def run_quant_backtest_arrays(
             eq_ts_list.append(ts)
             eq_val_list.append(cash + held_qty_sum * px)
 
-        metrics = _compute_backtest_metrics_arrays(req.budget_usdt, eq_ts_list, eq_val_list, trades)
+        metrics = _compute_backtest_metrics_arrays(req.budget_usdt, eq_ts_list, eq_val_list, trades, n_trials=n_trials)
         return QuantBacktestResponse(
             strategy_type=req.strategy_type,
             symbols=[primary],
@@ -1484,7 +1643,7 @@ def run_quant_backtest_arrays(
         _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), last_ts, "回测期末结算平仓")
     eq_val_list[-1] = cash
 
-    metrics = _compute_backtest_metrics_arrays(req.budget_usdt, eq_ts_list, eq_val_list, trades)
+    metrics = _compute_backtest_metrics_arrays(req.budget_usdt, eq_ts_list, eq_val_list, trades, n_trials=n_trials)
     return QuantBacktestResponse(
         strategy_type=req.strategy_type,
         symbols=symbols,
@@ -1552,6 +1711,7 @@ def run_walk_forward_arrays(
     arrays_by_symbol: dict[str, dict[str, np.ndarray]],
     rules_by_symbol: dict[str, QuantInstrumentRuleModel] | None = None,
     funding_by_symbol: dict[str, dict[int, float]] | None = None,
+    n_trials: int | None = None,
 ) -> QuantWalkForwardResponse:
     """执行多折 Walk-Forward（样本内寻优 + 样本外盲测），评估参数真实鲁棒性与过拟合风险。"""
     symbols = [s.strip().upper() for s in req.symbols if s.strip() and s.strip().upper() in arrays_by_symbol and len(arrays_by_symbol[s.strip().upper()]["ts"]) > 0]
@@ -1697,7 +1857,8 @@ def run_walk_forward_arrays(
     else:
         wfe = 0.0
 
-    oos_metrics = _compute_backtest_metrics_arrays(req.budget_usdt, oos_ts_all, oos_eq_all, oos_trades_all)
+    eff_trials = max(1, int(n_trials)) if n_trials is not None else max(1, len(candidates) * folds_req)
+    oos_metrics = _compute_backtest_metrics_arrays(req.budget_usdt, oos_ts_all, oos_eq_all, oos_trades_all, n_trials=eff_trials)
     if oos_metrics.total_return_pct > 0 and wfe >= 0.5:
         risk: Literal["low", "medium", "high"] = "low"
         summary = f"样本外总收益 {oos_metrics.total_return_pct:+.2f}%，WFE 效率比 {wfe:.2f}，样本外表现稳健，过拟合风险较低"

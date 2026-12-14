@@ -109,9 +109,26 @@ export interface ScriptImportUrlResponse { name: string; source_url: string; raw
 
 export interface BacktestTrade { side: "long" | "short"; size: number; entry_time: number; exit_time: number; entry_price: number; exit_price: number; pnl: number; return_pct: number; }
 export interface BacktestEquityPoint { time: number; equity: number; }
+export interface BacktestGateCheck {
+  name: string;
+  passed: boolean;
+  value: string;
+  threshold: string;
+  severity: "pass" | "warn" | "fail";
+}
+export interface BacktestGate {
+  passed: boolean;
+  grade: "PASS" | "WARN" | "FAIL";
+  sharpe_t_stat: number;
+  deflated_sharpe_prob: number;
+  n_trials: number;
+  summary: string;
+  checks: BacktestGateCheck[];
+}
 export interface BacktestMetrics {
   total_return_pct: number; annual_return_pct: number; win_rate_pct: number; profit_factor: number;
   max_drawdown_pct: number; sharpe_ratio: number; total_trades: number; final_equity: number;
+  sharpe_t_stat?: number; deflated_sharpe_prob?: number; trial_count?: number; overfit_gate?: BacktestGate | null;
 }
 export interface BacktestRunRecord { id: string; script_id: string | null; symbol: string; interval: string; metrics: BacktestMetrics; trades: BacktestTrade[]; equity_curve: BacktestEquityPoint[]; created_at: number; }
 
@@ -197,12 +214,17 @@ export interface HeatmapSector {
   name: string; total_market_cap: number; total_dollar_volume: number;
   avg_change_percent: number; items: HeatmapItem[]; industries?: HeatmapIndustry[];
 }
-export interface HeatmapResponse { preset_id: string; preset_name: string; kind: string; updated_at: number; total_items: number; sectors: HeatmapSector[]; }
+export interface HeatmapResponse {
+  preset_id: string; preset_name: string; kind: string; updated_at: number;
+  total_items: number; sectors: HeatmapSector[];
+  session?: string; session_label?: string; session_mode?: "eth" | "rth";
+}
 export interface HeatmapSparklineItem { symbol: string; prev_close: number | null; closes: number[]; }
 export interface HeatmapSparklinesResponse { period: string; items: Record<string, HeatmapSparklineItem>; }
 export interface MarketIndexCandle { ts: number; open: number; high: number; low: number; close: number; volume: number; }
 export interface MarketIndexCard {
   symbol: string; etf_symbol: string; name: string; date_label: string;
+  chart_symbol?: string; session_badge?: string;
   price: number | null; prev_close: number | null; change: number | null;
   change_percent: number; rel_volume: number | null; candles: MarketIndexCandle[];
 }
@@ -211,7 +233,32 @@ export interface MarketBreadth {
   advancing: MarketBreadthPair; new_high_low: MarketBreadthPair; sma50: MarketBreadthPair; sma200: MarketBreadthPair;
   bull_pct: number; bear_pct: number; sentiment_series: number[];
 }
-export interface MarketOverviewResponse { updated_at: number; indices: MarketIndexCard[]; breadth: MarketBreadth; }
+export interface MarketOverviewResponse {
+  updated_at: number; indices: MarketIndexCard[]; breadth: MarketBreadth;
+  session?: string; session_label?: string; session_mode?: "eth" | "rth";
+}
+export interface GexStrike { strike: number; call_oi: number; put_oi: number; call_gex_m: number; put_gex_m: number; net_gex_m: number; }
+export interface GexLevelsResponse {
+  symbol: string; resolved_symbol: string; supported: boolean; updated_at: number;
+  spot: number | null; spot_source: "cash" | "futures_implied" | "unavailable"; futures_symbol: string | null;
+  expirations: string[]; call_wall: number | null; put_wall: number | null; gamma_flip: number | null;
+  net_gex_m: number; regime: "POSITIVE_GAMMA" | "NEGATIVE_GAMMA" | "NEUTRAL"; put_call_oi_ratio: number | null;
+  strikes: GexStrike[]; note: string;
+}
+export interface ShortCrowdingSymbol { symbol: string; short_vol_ratio_5d: number | null; short_vol_date: string | null; put_call_oi_ratio: number | null; gamma_regime: string; }
+export interface CftcPositioning { contract: string; name: string; report_date: string | null; lev_net: number | null; lev_pct_52w: number | null; am_net: number | null; am_pct_52w: number | null; }
+export interface MarketPositioningResponse { updated_at: number; short_crowding: ShortCrowdingSymbol[]; cftc: CftcPositioning[]; warnings: string[]; }
+export interface MacroShieldDimension { key: string; label: string; score: number; max_score: number; status: "bull" | "neutral" | "bear"; detail: string; }
+export interface MacroShieldResponse {
+  updated_at: number; score: number; regime: "OFFENSIVE" | "NEUTRAL" | "DEFENSIVE"; label: string;
+  size_multiplier: number; allow_new_long: boolean; vix: number | null; summary: string; dimensions: MacroShieldDimension[];
+}
+export interface SignalScannerItem {
+  symbol: string; name: string; sector: string; grade: "A" | "B" | "C"; side: "left" | "right"; tag: string;
+  price: number; change_percent: number | null; drawdown_52w_pct: number | null; rs_vs_spy_20d: number | null;
+  vol_ratio: number | null; dist_ma200_pct: number | null; dist_ma200w_pct: number | null; vcp_ratio: number | null; reasons: string[];
+}
+export interface SignalScannerResponse { pool: string; updated_at: number; vix: number | null; items: SignalScannerItem[]; }
 export interface ScreenerRow { symbol: string; name: string; sector: string; price: number | null; change_percent: number | null; amplitude_pct: number | null; volume: number | null; dollar_volume: number | null; market_cap: number | null; pe_ratio: number | null; rsi14: number | null; }
 export interface ScreenerResponse { pool: string; updated_at: number; items: ScreenerRow[]; }
 export interface CalendarEventItem extends MarketEvent { symbol: string; name: string; }
@@ -249,6 +296,7 @@ export interface QuantGlobalConfig {
   telegram_api_base: string;
   daily_report_enabled: boolean;
   max_spread_bps: number;
+  macro_shield_enabled?: boolean;
 }
 
 export interface QuantInstrumentRule {

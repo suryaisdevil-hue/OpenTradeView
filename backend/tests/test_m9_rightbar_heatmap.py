@@ -330,6 +330,7 @@ def test_market_overview_indices_and_breadth(tmp_path: Path, monkeypatch):
             return _Resp({"totalCount": cnt_map.get((left, op), 0)})
 
     monkeypatch.setattr(mm_mod, "get_http_client", lambda: _FakeHttp())
+    monkeypatch.setattr(mm_mod, "classify_us_equity_session", lambda _ts: ("regular", "2026-12-14"))
     app = create_app(db_path=str(tmp_path / "overview.db"), provider=DummyM9Provider(), enable_background_tasks=False)
 
     with TestClient(app) as client:

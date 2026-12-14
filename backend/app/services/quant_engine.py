@@ -44,6 +44,7 @@ from app.services.okx_trader import OkxApiError, OkxCredentials, OkxTrader, US_S
 from app.services.quant_history import QuantHistorySyncService
 from app.services.quant_strategies import (
     PRESET_BASKETS,
+    _candidate_params_for_strategy,
     bars_to_arrays,
     classify_market_regime,
     compute_dynamic_sizing,
@@ -58,6 +59,7 @@ from app.services.streamer import QuoteStreamer
 logger = logging.getLogger("openview.quant")
 
 _GLOBAL_CONFIG_KEY = "quant_global_config"
+_TRIAL_COUNTS_META_KEY = "quant_trial_counts"
 _DAILY_REPORT_META_KEY = "quant_daily_report_last_date"
 _LIVE_UNLOCK_PHRASE = "确认实盘"
 _US_STOCK_SET = set(US_STOCK_BASES)
@@ -76,6 +78,7 @@ def _default_global_config() -> dict[str, Any]:
         "telegram_api_base": "",
         "daily_report_enabled": True,
         "max_spread_bps": 25.0,
+        "macro_shield_enabled": True,
     }
 
 
@@ -155,6 +158,7 @@ class QuantEngine(PeriodicTask):
         bar_store: BarStoreService,
         streamer: QuoteStreamer,
         trader: OkxTrader | None = None,
+        market_hub: Any = None,
         db_path: str | None = None,
         interval_sec: int = 10,
     ) -> None:
@@ -162,6 +166,7 @@ class QuantEngine(PeriodicTask):
         self.bar_store = bar_store
         self.streamer = streamer
         self.trader = trader or OkxTrader()
+        self.market_hub = market_hub
         self.db_path = db_path or bar_store.db_path
         self.interval_sec = max(3, int(interval_sec))
         self._tick_lock = asyncio.Lock()
@@ -205,6 +210,7 @@ class QuantEngine(PeriodicTask):
             telegram_api_base=str(raw.get("telegram_api_base") or ""),
             daily_report_enabled=bool(raw.get("daily_report_enabled", True)),
             max_spread_bps=float(raw.get("max_spread_bps", 25.0)),
+            macro_shield_enabled=bool(raw.get("macro_shield_enabled", True)),
         )
 
     def _resolve_feishu_channel(self) -> tuple[bool, str, str]:
@@ -294,6 +300,8 @@ class QuantEngine(PeriodicTask):
             raw["daily_report_enabled"] = bool(patch.daily_report_enabled)
         if patch.max_spread_bps is not None:
             raw["max_spread_bps"] = float(patch.max_spread_bps)
+        if patch.macro_shield_enabled is not None:
+            raw["macro_shield_enabled"] = bool(patch.macro_shield_enabled)
 
         with get_db(self.db_path, write=True) as conn:
             conn.execute(
@@ -1216,17 +1224,40 @@ class QuantEngine(PeriodicTask):
         await asyncio.gather(*(_load(s) for s in symbols))
         return symbols, arrays_map, rules_map, funding_map, pre_warnings, None, None
 
+    def _bump_trial_count(self, strategy_type: str, interval: str, delta: int = 1) -> int:
+        """累计持久化同一策略+周期的回测/调参试错次数，供 DSR 防多重检验过拟合使用。"""
+        key = f"{strategy_type}:{interval}"
+        counts: dict[str, int] = {}
+        try:
+            with get_db(self.db_path, write=True) as conn:
+                row = conn.execute("SELECT value FROM app_meta WHERE key = ?", (_TRIAL_COUNTS_META_KEY,)).fetchone()
+                if row:
+                    loaded = loads_json(row["value"], dict)
+                    if isinstance(loaded, dict):
+                        counts = {str(k): int(v) for k, v in loaded.items() if isinstance(v, (int, float))}
+                new_val = max(1, counts.get(key, 0) + max(1, int(delta)))
+                counts[key] = new_val
+                conn.execute(
+                    "INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (_TRIAL_COUNTS_META_KEY, json.dumps(counts, ensure_ascii=False)),
+                )
+                return new_val
+        except Exception:
+            return max(1, int(delta))
+
     async def run_backtest(self, req: QuantBacktestRequest) -> QuantBacktestResponse:
         symbols, arrays_map, rules_map, funding_map, pre_warnings, eff_start, eff_end = await self._prepare_backtest_inputs(req)
         req_norm = req.model_copy(
             update={"symbols": symbols, **({"start_time": eff_start, "end_time": eff_end} if eff_start is not None else {})}
         )
+        n_trials = self._bump_trial_count(req.strategy_type, req.interval, delta=1)
         res = await asyncio.to_thread(
             run_quant_backtest_arrays,
             req_norm,
             arrays_map,
             rules_by_symbol=rules_map,
             funding_by_symbol=funding_map,
+            n_trials=n_trials,
         )
         if pre_warnings:
             return res.model_copy(update={"warnings": list(dict.fromkeys([*pre_warnings, *res.warnings]))})
@@ -1237,12 +1268,15 @@ class QuantEngine(PeriodicTask):
         req_norm = req.model_copy(
             update={"symbols": symbols, **({"start_time": eff_start, "end_time": eff_end} if eff_start is not None else {})}
         )
+        cand_cnt = len(_candidate_params_for_strategy(req.strategy_type, req.params))
+        n_trials = self._bump_trial_count(req.strategy_type, req.interval, delta=max(1, cand_cnt * req.folds))
         res = await asyncio.to_thread(
             run_walk_forward_arrays,
             req_norm,
             arrays_map,
             rules_by_symbol=rules_map,
             funding_by_symbol=funding_map,
+            n_trials=n_trials,
         )
         if pre_warnings:
             return res.model_copy(update={"warnings": list(dict.fromkeys([*pre_warnings, *res.warnings]))})
@@ -1721,6 +1755,18 @@ class QuantEngine(PeriodicTask):
             if spread is not None and spread > max_spread_bps:
                 state["last_note"] = f"{symbol} 点差 {spread:.1f} bps 超过保护阈值 {max_spread_bps:.1f} bps，暂缓开仓"
                 return
+            macro_mult = 1.0
+            if side == "long" and self.market_hub is not None:
+                try:
+                    gcfg = self.get_global_config()
+                    if gcfg.macro_shield_enabled:
+                        shield = await self.market_hub.get_macro_shield(refresh=False)
+                        if shield.regime == "DEFENSIVE" and not shield.allow_new_long:
+                            state["last_note"] = f"宏观风控护盾触发防守警戒（评分 {shield.score:.0f}），暂缓 {symbol} 开多"
+                            return
+                        macro_mult = max(0.25, min(1.0, float(shield.size_multiplier)))
+                except Exception as shield_exc:
+                    logger.debug("macro shield check skipped: %s", shield_exc)
             rule = await self.trader.get_instrument_rule(bot.env, symbol)
             avail_cash = float(state.get("cash_usdt", bot.budget_usdt))
             sizing = compute_dynamic_sizing(
@@ -1736,7 +1782,7 @@ class QuantEngine(PeriodicTask):
                 lot_sz=rule.lot_sz,
                 min_sz=rule.min_sz,
                 ct_val=rule.ct_val,
-                alloc_fraction=0.90,
+                alloc_fraction=0.90 * macro_mult,
             )
             if sizing.qty <= 0:
                 state["last_note"] = sizing.rejected_reason or f"{symbol} 未达到最小下单量"
