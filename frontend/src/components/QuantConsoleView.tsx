@@ -10,7 +10,9 @@ import { useAppStore } from "../store/useAppStore";
 import { isTabHidden } from "../utils/tabVisibility";
 import type {
   BacktestEquityPoint,
+  BacktestGate,
   Interval,
+  MacroShieldResponse,
   QuantBacktestResponse,
   QuantBot,
   QuantDashboardSnapshot,
@@ -135,6 +137,42 @@ function MiniEquitySparkline({ points, base }: { points: Array<QuantEquityPoint 
   );
 }
 
+function OverfitGateBanner({ gate }: { gate?: BacktestGate | null }) {
+  if (!gate) return null;
+  const badgeCls =
+    gate.grade === "PASS"
+      ? "bg-[#26a69a]/15 text-[#26a69a] border-[#26a69a]/40"
+      : gate.grade === "WARN"
+        ? "bg-[#f59e0b]/15 text-[#f59e0b] border-[#f59e0b]/40"
+        : "bg-[#ef5350]/15 text-[#ef5350] border-[#ef5350]/40";
+  const badgeText = gate.grade === "PASS" ? "通过防过拟合门禁" : gate.grade === "WARN" ? "边缘风险（建议小仓观察）" : "未过关（防过拟合拦截）";
+  return (
+    <div data-testid="quant-overfit-gate" className="p-2.5 rounded-lg bg-[var(--tv-bg)] border border-[var(--tv-border)] space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${badgeCls}`}>{badgeText}</span>
+          <span className="text-[11px] text-[var(--tv-text-muted)]">{gate.summary}</span>
+        </div>
+        <span className="text-[10px] font-mono text-[var(--tv-text-muted)]">累计试错 N={gate.n_trials}</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+        {gate.checks.map((c) => {
+          const cls = c.severity === "pass" ? "border-[#26a69a]/35 text-[#26a69a]" : c.severity === "warn" ? "border-[#f59e0b]/35 text-[#f59e0b]" : "border-[#ef5350]/35 text-[#ef5350]";
+          return (
+            <div key={c.name} className={`px-2 py-1 rounded border bg-[var(--tv-panel)]/60 ${cls}`}>
+              <div className="text-[9.5px] text-[var(--tv-text-muted)] flex items-center justify-between">
+                <span>{c.name}</span>
+                <span>{c.threshold}</span>
+              </div>
+              <div className="text-xs font-mono font-bold mt-0.5">{c.value}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function QuantConsoleView() {
   const { timezone, quantUpdateSeq, setQuantFullscreen, setQuantRunningCount, jumpToChartWithMarkers, showToast } = useAppStore(
     useShallow((s) => ({
@@ -202,12 +240,18 @@ export function QuantConsoleView() {
   const [telegramApiBase, setTelegramApiBase] = useState("");
   const [dailyReportEnabled, setDailyReportEnabled] = useState(true);
   const [maxSpreadBps, setMaxSpreadBps] = useState("25");
+  const [macroShieldEnabled, setMacroShieldEnabled] = useState(true);
+  const [macroShield, setMacroShield] = useState<MacroShieldResponse | null>(null);
 
   const loadDashboard = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await api.getQuantDashboard();
+      const [data, shRes] = await Promise.all([
+        api.getQuantDashboard(),
+        api.getMacroShield(false).catch(() => null),
+      ]);
       setSnapshot(data);
+      if (shRes) setMacroShield(shRes);
       setQuantRunningCount(data.bots.filter((b) => b.status === "running").length);
       setFeishuEnabled(data.global_config.feishu_enabled);
       setFeishuUrl(data.global_config.feishu_webhook_url);
@@ -216,6 +260,7 @@ export function QuantConsoleView() {
       setTelegramApiBase(data.global_config.telegram_api_base);
       setDailyReportEnabled(data.global_config.daily_report_enabled);
       setMaxSpreadBps(String(data.global_config.max_spread_bps));
+      setMacroShieldEnabled(data.global_config.macro_shield_enabled ?? true);
       setErrMsg(null);
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "加载量化控制台数据失败");
@@ -721,6 +766,24 @@ export function QuantConsoleView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {macroShield && (
+            <div
+              data-testid="quant-macro-shield-pill"
+              className={`hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-medium ${
+                !macroShieldEnabled
+                  ? "bg-[var(--tv-bg)] border-[var(--tv-border)] text-[var(--tv-text-muted)]"
+                  : macroShield.regime === "OFFENSIVE"
+                    ? "bg-[#26a69a]/12 border-[#26a69a]/40 text-[#26a69a]"
+                    : macroShield.regime === "NEUTRAL"
+                      ? "bg-[#f59e0b]/12 border-[#f59e0b]/40 text-[#f59e0b]"
+                      : "bg-[#ef5350]/12 border-[#ef5350]/40 text-[#ef5350]"
+              }`}
+              title={macroShield.summary}
+            >
+              {macroShield.regime === "DEFENSIVE" ? <ShieldAlert className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+              <span>{macroShieldEnabled ? `宏观护盾: ${macroShield.label} (${macroShield.score.toFixed(0)}分 · ${macroShield.size_multiplier}x)` : "宏观护盾已关闭"}</span>
+            </div>
+          )}
           <div className="hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[var(--tv-bg)] border border-[var(--tv-border)]">
             <span className="flex items-center gap-1 text-[var(--tv-text-muted)]">
               <Wallet className="w-3.5 h-3.5 text-[var(--tv-accent)]" />
@@ -1502,6 +1565,8 @@ export function QuantConsoleView() {
                   ))}
                 </div>
 
+                <OverfitGateBanner gate={wfRes.oos_metrics.overfit_gate} />
+
                 <div className="rounded-lg bg-[var(--tv-bg)] border border-[var(--tv-border)] p-2">
                   <MiniEquitySparkline points={wfRes.oos_equity_curve} base={wfRes.budget_usdt} />
                 </div>
@@ -1590,6 +1655,8 @@ export function QuantConsoleView() {
                     </div>
                   ))}
                 </div>
+
+                <OverfitGateBanner gate={backtestRes.metrics.overfit_gate} />
 
                 <div className="rounded-lg bg-[var(--tv-bg)] border border-[var(--tv-border)] p-2">
                   <MiniEquitySparkline points={backtestRes.equity_curve} base={backtestRes.budget_usdt} />
@@ -1807,6 +1874,10 @@ export function QuantConsoleView() {
                   <input type="checkbox" checked={dailyReportEnabled} onChange={(e) => setDailyReportEnabled(e.target.checked)} />
                   <span>每日早 08:00 自动推送昨日盈亏战报</span>
                 </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={macroShieldEnabled} onChange={(e) => setMacroShieldEnabled(e.target.checked)} />
+                  <span>联动 5 维大盘宏观风控护盾（防守区自动停开多单）</span>
+                </label>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[var(--tv-text-muted)]">点差防滑点保护线 (bps):</span>
                   <input
@@ -1831,6 +1902,7 @@ export function QuantConsoleView() {
                         ...(feishuSecret.trim() ? { feishu_webhook_secret: feishuSecret.trim() } : {}),
                         daily_report_enabled: dailyReportEnabled,
                         max_spread_bps: Math.max(1, Number(maxSpreadBps) || 25),
+                        macro_shield_enabled: macroShieldEnabled,
                       });
                       setFeishuSecret("");
                       await loadDashboard(true);

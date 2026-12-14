@@ -77,6 +77,7 @@ def create_app(
         bar_store=bar_store,
         streamer=streamer,
         trader=OkxTrader(),
+        market_hub=market_hub_service,
         db_path=effective_db_path,
         interval_sec=settings.openview_quant_interval_sec,
     )

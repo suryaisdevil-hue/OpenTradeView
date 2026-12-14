@@ -1,9 +1,9 @@
-import { Activity, Map as MapIcon, RefreshCw, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronUp, Map as MapIcon, RefreshCw, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../services/api";
 import { useAppStore } from "../store/useAppStore";
-import type { ColorScheme, MarketBreadthPair, MarketIndexCard, MarketOverviewResponse } from "../types/market";
+import type { ColorScheme, MacroShieldResponse, MarketBreadthPair, MarketIndexCard, MarketOverviewResponse, MarketPositioningResponse } from "../types/market";
 import { isTabHidden } from "../utils/tabVisibility";
 
 const ET_TIME_FMT = new Intl.DateTimeFormat("en-US", {
@@ -277,14 +277,22 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
   );
 
   const [overview, setOverview] = useState<MarketOverviewResponse | null>(null);
+  const [macroShield, setMacroShield] = useState<MacroShieldResponse | null>(null);
+  const [positioning, setPositioning] = useState<MarketPositioningResponse | null>(null);
+  const [shieldExpanded, setShieldExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const loadOverview = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     try {
-      setOverview(await api.getMarketOverview(forceRefresh));
-    } catch {
-      // 保留上一次有效数据，避免偶发超时闪烁清空面板
+      const [ovRes, shRes, posRes] = await Promise.allSettled([
+        api.getMarketOverview(forceRefresh),
+        api.getMacroShield(forceRefresh),
+        api.getMarketPositioning(forceRefresh),
+      ]);
+      if (ovRes.status === "fulfilled") setOverview(ovRes.value);
+      if (shRes.status === "fulfilled") setMacroShield(shRes.value);
+      if (posRes.status === "fulfilled") setPositioning(posRes.value);
     } finally {
       setLoading(false);
     }
@@ -327,12 +335,31 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
     <section
       data-testid="market-overview-panel"
       aria-label="美股大盘全景看板"
-      className="shrink-0 border-b border-[var(--tv-border)] bg-[#11151f] text-[var(--tv-text)] px-2.5 py-2 space-y-2"
+      className="shrink-0 border-b border-[var(--tv-border)] bg-[#11151f] text-[var(--tv-text)] px-2.5 py-1.5 space-y-1.5"
     >
       <div className="flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 min-w-0">
           <Activity className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
           <span className="font-bold text-[#f1f5f9]">美股大盘全景 (Market Overview)</span>
+          {macroShield && (
+            <button
+              type="button"
+              data-testid="macro-shield-badge"
+              onClick={() => setShieldExpanded((v) => !v)}
+              className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer shrink-0 ${
+                macroShield.regime === "OFFENSIVE"
+                  ? "bg-[#22c55e]/15 text-[#22c55e] border-[#22c55e]/40"
+                  : macroShield.regime === "NEUTRAL"
+                    ? "bg-[#f59e0b]/15 text-[#f59e0b] border-[#f59e0b]/40"
+                    : "bg-[#ef4444]/15 text-[#ef4444] border-[#ef4444]/40"
+              }`}
+              title={macroShield.summary}
+            >
+              {macroShield.regime === "DEFENSIVE" ? <ShieldAlert className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
+              <span>宏观护盾: {macroShield.label} ({macroShield.score.toFixed(0)}分 · 仓位{macroShield.size_multiplier}x)</span>
+              {shieldExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+          )}
           {overview && (
             <span className="hidden sm:inline text-[10px] font-mono text-[#7c879b]">
               全美 {overview.breadth.advancing.total.toLocaleString()} 只股票样本 · 更新 {formatEtTime(overview.updated_at)} ET
@@ -439,6 +466,54 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {shieldExpanded && macroShield && (
+            <div data-testid="macro-shield-dims" className="grid grid-cols-2 md:grid-cols-5 gap-1.5 pt-0.5">
+              {macroShield.dimensions.map((d) => (
+                <div key={d.key} className="rounded border border-[#242b3b] bg-[#161b26] px-2 py-1 space-y-0.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-[#cbd5e1] font-medium">{d.label}</span>
+                    <span className={`font-mono font-bold ${d.status === "bull" ? "text-[#22c55e]" : d.status === "bear" ? "text-[#ef4444]" : "text-[#f59e0b]"}`}>
+                      {d.score}/{d.max_score}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded bg-[#0d1117] overflow-hidden">
+                    <div
+                      className={`h-full ${d.status === "bull" ? "bg-[#22c55e]" : d.status === "bear" ? "bg-[#ef4444]" : "bg-[#f59e0b]"}`}
+                      style={{ width: `${Math.min(100, Math.round((d.score / Math.max(1, d.max_score)) * 100))}%` }}
+                    />
+                  </div>
+                  <div className="text-[9px] text-[#7c879b] truncate" title={d.detail}>{d.detail}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {positioning && (
+            <div data-testid="market-positioning-strip" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-[#242b3b] bg-[#161b26] px-2.5 py-1.5 text-[10px] font-mono text-[#94a3b8]">
+              <span className="text-[#cbd5e1] font-semibold">空头拥挤度 &amp; CFTC 仓位:</span>
+              {positioning.short_crowding.map((sc) => (
+                <span key={sc.symbol} className="flex items-center gap-1">
+                  <span className="text-white font-semibold">{sc.symbol}</span>
+                  <span>FINRA 5日做空比:</span>
+                  <span className="text-[#38bdf8]">{sc.short_vol_ratio_5d !== null ? `${sc.short_vol_ratio_5d.toFixed(1)}%` : "--"}</span>
+                  <span>· P/C OI:</span>
+                  <span className="text-[#f59e0b]">{sc.put_call_oi_ratio !== null ? sc.put_call_oi_ratio.toFixed(2) : "--"}</span>
+                </span>
+              ))}
+              {positioning.cftc.map((cf) => (
+                <span key={cf.contract} className="flex items-center gap-1">
+                  <span className="text-white font-semibold">CFTC {cf.contract}</span>
+                  <span>杠杆净头寸52W分位:</span>
+                  <span className={cf.lev_pct_52w !== null && cf.lev_pct_52w < 30 ? "text-[#ef4444]" : "text-[#22c55e]"}>
+                    {cf.lev_pct_52w !== null ? `${cf.lev_pct_52w.toFixed(0)}%` : "--"}
+                  </span>
+                  <span>· 资管:</span>
+                  <span className="text-[#cbd5e1]">{cf.am_pct_52w !== null ? `${cf.am_pct_52w.toFixed(0)}%` : "--"}</span>
+                </span>
+              ))}
             </div>
           )}
         </>

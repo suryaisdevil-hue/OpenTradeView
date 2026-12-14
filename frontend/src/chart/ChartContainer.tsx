@@ -3,12 +3,13 @@ import {
   LineStyle, LineType, PriceScaleMode, createChart, createSeriesMarkers, type IChartApi, type IPriceLine,
   type ISeriesApi, type ISeriesMarkersPluginApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time,
 } from "lightweight-charts";
-import { ChevronDown, ChevronUp, Eye, EyeOff, RotateCcw, Settings, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, EyeOff, Layers, RotateCcw, Settings, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { PineTableOverlay } from "../components/PineTableOverlay";
+import { api } from "../services/api";
 import { useAppStore } from "../store/useAppStore";
-import type { Bar, ChartStyle, DrawingPoint, DrawingTool, PersistableDrawingTool } from "../types/market";
+import type { Bar, ChartStyle, DrawingPoint, DrawingTool, GexLevelsResponse, PersistableDrawingTool } from "../types/market";
 import { toKagiPoints, toLineBreakBars, toPointFigureColumns, toRangeBars, toRenkoBars } from "../utils/chartTransforms";
 import { DRAWING_TOOL_LABELS, getRequiredPoints, snapToBar } from "../utils/drawingMath";
 import { computeIndicatorOutputs } from "../utils/extendedIndicators";
@@ -98,7 +99,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   const draggingRef = useRef<{ id: string; pointerId: number; anchorIndex: number | null; startPoint: DrawingPoint; origPoints: DrawingPoint[] } | null>(null);
   const freehandRef = useRef<{ pointerId: number; tool: "brush" | "highlighter"; points: DrawingPoint[]; lastX: number; lastY: number } | null>(null);
   const zoomBoxRef = useRef<{ pointerId: number; startPt: DrawingPoint; curPt: DrawingPoint } | null>(null);
-  const paperPriceLinesRef = useRef<IPriceLine[]>([]), lastScreenshotIdRef = useRef(0), seriesStructKeyRef = useRef("");
+  const paperPriceLinesRef = useRef<IPriceLine[]>([]), gexPriceLinesRef = useRef<IPriceLine[]>([]), lastScreenshotIdRef = useRef(0), seriesStructKeyRef = useRef("");
   const lastBarCountRef = useRef(0), lastBarTsRef = useRef<number | null>(null), prevHistoryKeyRef = useRef(""), prevFirstTsRef = useRef<number | null>(null), prevTotalCountRef = useRef(0), olderLoadAtRef = useRef(0);
   const indSessionRef = useRef<IncrementalIndicatorSession | null>(null), tailUpdatersRef = useRef<Array<(snap: TailIndicatorSnapshot, lastBar: Bar, currentBars: Bar[]) => void>>([]);
   const tailSnapRef = useRef<TailIndicatorSnapshot | null>(null);
@@ -111,7 +112,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   const {
     activePaneId, splitMode, syncOptions, timezone, theme, colorScheme, showSessionHighlight, activeTool, magnetMode, stayInDrawingMode,
     allDrawingsLocked, allDrawingsVisible, visibilityLayers, selectedDrawingId, showEventMarkers, eventsBySymbol, replay, mountedScripts,
-    chartSettings, compareSymbols, paperSnapshot, screenshotRequest, heatmapFullscreen, quantFullscreen, removeCompareSymbol, placePaperOrder, closePaperPosition, showToast,
+    chartSettings, compareSymbols, paperSnapshot, screenshotRequest, heatmapFullscreen, quantFullscreen, gexOverlayEnabled, removeCompareSymbol, placePaperOrder, closePaperPosition, showToast,
     toggleMountedScriptVisible, unmountScript, setEditingInputsScriptId, importPineFromFile, setActivePane, setActiveTool, setSelectedDrawingId,
     addDrawing, updateDrawing, enterReplayAtIndex, exitReplay, loadOlderPaneBars, toggleIndicator, removeIndicator, setIndicatorModalOpen,
   } = useAppStore(useShallow((s) => ({
@@ -119,7 +120,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     showSessionHighlight: s.showSessionHighlight, activeTool: s.activeTool, magnetMode: s.magnetMode, stayInDrawingMode: s.stayInDrawingMode,
     allDrawingsLocked: s.allDrawingsLocked, allDrawingsVisible: s.allDrawingsVisible, visibilityLayers: s.visibilityLayers, selectedDrawingId: s.selectedDrawingId,
     showEventMarkers: s.showEventMarkers, eventsBySymbol: s.eventsBySymbol, replay: s.replay, mountedScripts: s.mountedScripts, chartSettings: s.chartSettings,
-    compareSymbols: s.compareSymbols, paperSnapshot: s.paperSnapshot, screenshotRequest: s.screenshotRequest, heatmapFullscreen: s.heatmapFullscreen, quantFullscreen: s.quantFullscreen,
+    compareSymbols: s.compareSymbols, paperSnapshot: s.paperSnapshot, screenshotRequest: s.screenshotRequest, heatmapFullscreen: s.heatmapFullscreen, quantFullscreen: s.quantFullscreen, gexOverlayEnabled: s.gexOverlayEnabled,
     removeCompareSymbol: s.removeCompareSymbol,
     placePaperOrder: s.placePaperOrder, closePaperPosition: s.closePaperPosition, showToast: s.showToast, toggleMountedScriptVisible: s.toggleMountedScriptVisible,
     unmountScript: s.unmountScript, setEditingInputsScriptId: s.setEditingInputsScriptId, importPineFromFile: s.importPineFromFile, setActivePane: s.setActivePane,
@@ -131,6 +132,9 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   const [hoverBar, setHoverBar] = useState<Bar | null>(null), [draftCount, setDraftCount] = useState(0), [fileDropActive, setFileDropActive] = useState(false);
   const [isBoxZoomed, setIsBoxZoomed] = useState(false), [quickQty, setQuickQty] = useState("10"), [countdownText, setCountdownText] = useState<string | null>(null);
   const [legendCollapsed, setLegendCollapsed] = useState(false);
+  const [gexData, setGexData] = useState<GexLevelsResponse | null>(null);
+  const [gexLoading, setGexLoading] = useState(false);
+  const [gexPanelExpanded, setGexPanelExpanded] = useState(false);
 
   const isPaneActive = activePaneId === paneId;
   const { symbol, interval, bars: rawBars, barsLoading, loadingOlderBars, hasMoreHistory, barsError, chartStyle, indicators, drawings } = pane;
@@ -549,6 +553,35 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     for (const ord of paperSnapshot.orders) if (ord.symbol === symbol && ord.status === "pending" && ord.limit_price) addPL(ord.limit_price, "#f59e0b", 1, LineStyle.Dotted, `限价${ord.side === "buy" ? "买" : "卖"} ${ord.qty}`);
   }, [isPaneActive, symbol, paperSnapshot, liveQuote, bars, visibilityLayers.scriptsAndPositions, chartStyle, displayBars]);
 
+  useEffect(() => {
+    if (!gexOverlayEnabled || !isPaneActive || tabHidden || heatmapFullscreen || quantFullscreen) {
+      if (!gexOverlayEnabled) setGexData(null);
+      return;
+    }
+    let cancelled = false;
+    setGexLoading(true);
+    api.getGexLevels(symbol)
+      .then((res) => { if (!cancelled) setGexData(res); })
+      .catch(() => { if (!cancelled) setGexData(null); })
+      .finally(() => { if (!cancelled) setGexLoading(false); });
+    return () => { cancelled = true; };
+  }, [gexOverlayEnabled, isPaneActive, symbol, tabHidden, heatmapFullscreen, quantFullscreen]);
+
+  useEffect(() => {
+    const series = mainSeriesRef.current;
+    if (!series) return;
+    for (const pl of gexPriceLinesRef.current) { try { series.removePriceLine(pl); } catch { /* ignore */ } }
+    gexPriceLinesRef.current = [];
+    if (!gexOverlayEnabled || !isPaneActive || !gexData || !gexData.supported || gexData.symbol !== symbol) return;
+    const addGexLine = (price: number | null, color: string, lineStyle: LineStyle, title: string) => {
+      if (price === null || !Number.isFinite(price) || price <= 0) return;
+      gexPriceLinesRef.current.push(series.createPriceLine({ price, color, lineWidth: 2, lineStyle, axisLabelVisible: true, title }));
+    };
+    addGexLine(gexData.call_wall, "#22c55e", LineStyle.Dashed, "Call墙");
+    addGexLine(gexData.gamma_flip, "#f59e0b", LineStyle.Dotted, "G-Flip");
+    addGexLine(gexData.put_wall, "#ef4444", LineStyle.Dashed, "Put墙");
+  }, [gexOverlayEnabled, isPaneActive, symbol, gexData, chartStyle, displayBars]);
+
   useEffect(() => { sessionPrimRef.current.setData(bars, showSessionHighlight); stylePrimRef.current.setData({ style: chartStyle, bars, pfColumns, upColor, downColor }); }, [bars, showSessionHighlight, chartStyle, pfColumns, upColor, downColor]);
   useEffect(() => { pinePrimRef.current.setState(bars, isPaneActive && visibilityLayers.scriptsAndPositions ? mountedScripts : []); }, [bars, isPaneActive, mountedScripts, visibilityLayers.scriptsAndPositions]);
   useEffect(() => { syncDrawingPrim(); }, [drawings, bars, selectedDrawingId, allDrawingsVisible, activeTool]);
@@ -846,6 +879,78 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       )}
 
       {isPaneActive && countdownText && <div aria-label="K线收盘倒计时" className="pointer-events-none absolute top-1.5 right-[74px] z-20 px-1.5 py-0.5 rounded bg-[var(--tv-panel)]/90 border border-[var(--tv-border)] text-[10px] font-mono text-[var(--tv-accent)] shadow-sm" title="距离当前周期 K 线收盘剩余时间">⏱ {countdownText}</div>}
+      {isPaneActive && gexOverlayEnabled && (
+        <div
+          data-testid="chart-gex-hud"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-auto absolute top-8 right-[74px] z-20 max-w-[270px] rounded-md border border-[var(--tv-border)] bg-[var(--tv-panel)]/92 backdrop-blur-sm text-[10px] shadow-md"
+        >
+          <button
+            type="button"
+            onClick={() => setGexPanelExpanded((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 px-2 py-1 cursor-pointer hover:bg-[var(--tv-panel-hover)] rounded-md"
+            title={gexData?.note || "美股期权 GEX Gamma 敞口"}
+          >
+            <span className="flex items-center gap-1 font-semibold">
+              <Layers className="w-3 h-3 text-[#f59e0b]" />
+              <span>GEX</span>
+              {gexLoading ? (
+                <span className="text-[var(--tv-text-muted)]">计算中...</span>
+              ) : gexData && !gexData.supported ? (
+                <span className="text-[var(--tv-text-muted)]">无美股期权链</span>
+              ) : gexData ? (
+                <span className={`px-1 rounded font-mono ${gexData.regime === "POSITIVE_GAMMA" ? "bg-[#22c55e]/20 text-[#22c55e]" : gexData.regime === "NEGATIVE_GAMMA" ? "bg-[#ef4444]/20 text-[#ef4444]" : "bg-slate-500/20 text-[var(--tv-text-muted)]"}`}>
+                  {gexData.regime === "POSITIVE_GAMMA" ? "+Gamma" : gexData.regime === "NEGATIVE_GAMMA" ? "-Gamma" : "中性"} ({gexData.net_gex_m >= 0 ? "+" : ""}{gexData.net_gex_m.toFixed(1)}M)
+                </span>
+              ) : (
+                <span className="text-[var(--tv-text-muted)]">--</span>
+              )}
+            </span>
+            {gexPanelExpanded ? <ChevronUp className="w-3 h-3 text-[var(--tv-text-muted)]" /> : <ChevronDown className="w-3 h-3 text-[var(--tv-text-muted)]" />}
+          </button>
+          {gexPanelExpanded && gexData && (
+            <div className="px-2 pb-2 pt-1 border-t border-[var(--tv-border)]/70 space-y-1.5">
+              {!gexData.supported ? (
+                <div className="text-[var(--tv-text-muted)]">{gexData.note}</div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-1 font-mono text-center">
+                    <div className="rounded bg-[var(--tv-bg)] px-1 py-0.5"><div className="text-[9px] text-[#22c55e]">Call墙</div><div>{gexData.call_wall ?? "--"}</div></div>
+                    <div className="rounded bg-[var(--tv-bg)] px-1 py-0.5"><div className="text-[9px] text-[#f59e0b]">G-Flip</div><div>{gexData.gamma_flip ?? "--"}</div></div>
+                    <div className="rounded bg-[var(--tv-bg)] px-1 py-0.5"><div className="text-[9px] text-[#ef4444]">Put墙</div><div>{gexData.put_wall ?? "--"}</div></div>
+                  </div>
+                  <div className="flex items-center justify-between text-[9px] text-[var(--tv-text-muted)] font-mono">
+                    <span>P/C OI: {gexData.put_call_oi_ratio ?? "--"}</span>
+                    <span>{gexData.spot_source === "futures_implied" ? `盘外(${gexData.futures_symbol})` : "现货"}{gexData.spot ? ` ${gexData.spot}` : ""}</span>
+                  </div>
+                  {gexData.strikes.length > 0 && (() => {
+                    const subset = gexData.strikes.slice(0, 12);
+                    const maxAbs = Math.max(0.01, ...subset.map((s) => Math.abs(s.net_gex_m)));
+                    return (
+                      <div className="space-y-0.5 max-h-36 overflow-y-auto pr-0.5">
+                        {subset.map((st) => {
+                          const wPct = Math.min(100, Math.round((Math.abs(st.net_gex_m) / maxAbs) * 100));
+                          const pos = st.net_gex_m >= 0;
+                          return (
+                            <div key={st.strike} className="flex items-center gap-1 font-mono text-[9px]">
+                              <span className="w-11 text-right text-[var(--tv-text-muted)]">{st.strike}</span>
+                              <div className="flex-1 h-2 bg-[var(--tv-bg)] rounded overflow-hidden">
+                                <div className={`h-full ${pos ? "bg-[#22c55e]" : "bg-[#ef4444]"}`} style={{ width: `${wPct}%` }} />
+                              </div>
+                              <span className={`w-11 text-right ${pos ? "text-[#22c55e]" : "text-[#ef4444]"}`}>{pos ? "+" : ""}{st.net_gex_m.toFixed(1)}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                  {gexData.note && <div className="text-[9px] text-[var(--tv-text-muted)] truncate" title={gexData.note}>{gexData.note}</div>}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {isPaneActive && visibilityLayers.scriptsAndPositions && <PineTableOverlay scripts={mountedScripts} />}
       {isPaneActive && isBoxZoomed && (
         <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => { chartRef.current?.timeScale().fitContent(); setIsBoxZoomed(false); }} className="pointer-events-auto absolute bottom-9 right-[74px] z-20 flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--tv-panel)]/95 border border-[var(--tv-border)] text-[11px] text-[var(--tv-text)] hover:border-[var(--tv-accent)] shadow cursor-pointer" title="恢复默认时间视野">

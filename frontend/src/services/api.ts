@@ -1,14 +1,15 @@
 import type {
   AggregatedNewsResponse, AlertChannels, AlertCondition, AlertLogItem, AlertRule,
   BacktestRunRecord, BarsResponse, CalendarResponse, DrawingObject, DrawingPoint, DrawingStyle,
-  FundamentalsResponse, HeatmapPerfPeriod, HeatmapPreset, HeatmapResponse, HeatmapSparklinesResponse,
+  FundamentalsResponse, GexLevelsResponse, HeatmapPerfPeriod, HeatmapPreset, HeatmapResponse, HeatmapSparklinesResponse,
   IndicatorConfig, IndicatorTemplateRecord,
-  LayoutConfig, LayoutRecord, MarketEvent, MarketOverviewResponse, PaperAccountSnapshot, PersistableDrawingTool,
+  LayoutConfig, LayoutRecord, MacroShieldResponse, MarketEvent, MarketOverviewResponse, MarketPositioningResponse,
+  PaperAccountSnapshot, PersistableDrawingTool,
   QuantBacktestResponse, QuantBot, QuantCredentialStatus, QuantDashboardSnapshot, QuantEnv,
   QuantExecutionMode, QuantGlobalConfig, QuantGridRecommendation, QuantHistorySyncStatus,
   QuantInstrumentMode, QuantInstrumentRule, QuantLeverageMode, QuantStrategyType,
   QuantWalkForwardResponse, Quote, ScreenerResponse, ScriptEngine, ScriptImportUrlResponse,
-  ScriptRecord, SearchResult, SymbolNote, SymbolSummary, WatchlistFlagColor, WatchlistGroup, WatchlistItem,
+  ScriptRecord, SearchResult, SignalScannerResponse, SymbolNote, SymbolSummary, WatchlistFlagColor, WatchlistGroup, WatchlistItem,
 } from "../types/market";
 
 class ApiError extends Error {
@@ -162,6 +163,21 @@ export const api = {
     request<HeatmapSparklinesResponse>(`/api/market/heatmap/sparklines?symbols=${enc(symbols.join(","))}&period=${enc(period)}`),
   getMarketOverview: (refresh = false) =>
     request<MarketOverviewResponse>(`/api/market/overview${refresh ? "?refresh=true" : ""}`),
+  getGexLevels: (symbol: string, refresh = false) =>
+    request<GexLevelsResponse>(`/api/market/gex/${enc(symbol)}${refresh ? "?refresh=true" : ""}`),
+  getMarketPositioning: (refresh = false) =>
+    request<MarketPositioningResponse>(`/api/market/positioning${refresh ? "?refresh=true" : ""}`),
+  getMacroShield: (refresh = false) =>
+    request<MacroShieldResponse>(`/api/market/macro-shield${refresh ? "?refresh=true" : ""}`),
+  getSignalScanner: (params: { pool?: "sp_core" | "watchlist" | "all"; grade?: "all" | "A" | "B" | "C"; side?: "all" | "left" | "right"; q?: string; refresh?: boolean }) => {
+    const sp = new URLSearchParams();
+    if (params.pool) sp.set("pool", params.pool);
+    if (params.grade) sp.set("grade", params.grade);
+    if (params.side) sp.set("side", params.side);
+    if (params.q) sp.set("q", params.q);
+    if (params.refresh) sp.set("refresh", "true");
+    return request<SignalScannerResponse>(`/api/market/scanner/signals?${sp.toString()}`);
+  },
   listHeatmapPresets: () => request<HeatmapPreset[]>("/api/heatmaps"),
   createHeatmapPreset: (name: string, symbols: string[]) => jsonReq<HeatmapPreset>("/api/heatmaps", "POST", { name, symbols }),
   updateHeatmapPreset: (id: string, payload: { name?: string; symbols?: string[] }) => jsonReq<HeatmapPreset>(`/api/heatmaps/${enc(id)}`, "PUT", payload),
@@ -181,6 +197,7 @@ export const api = {
     telegram_api_base?: string;
     daily_report_enabled?: boolean;
     max_spread_bps?: number;
+    macro_shield_enabled?: boolean;
   }) => jsonReq<QuantGlobalConfig>("/api/quant/config", "PATCH", payload),
   testQuantFeishu: () => jsonReq<{ ok: boolean; detail: string }>("/api/quant/config/test-feishu", "POST", {}),
   testQuantTelegram: () => jsonReq<{ ok: boolean; detail: string }>("/api/quant/config/test-telegram", "POST", {}),

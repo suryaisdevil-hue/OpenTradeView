@@ -5,13 +5,17 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from app.models import (
     AggregatedNewsResponse,
     CalendarResponse,
+    GexLevelsResponse,
     HeatmapPresetCreateRequest,
     HeatmapPresetModel,
     HeatmapPresetUpdateRequest,
     HeatmapResponse,
     HeatmapSparklinesResponse,
+    MacroShieldResponse,
     MarketOverviewResponse,
+    MarketPositioningResponse,
     ScreenerResponse,
+    SignalScannerResponse,
 )
 
 router = APIRouter(tags=["market_hub"])
@@ -81,6 +85,47 @@ async def get_market_overview(
 ):
     hub = request.app.state.market_hub
     return await hub.get_market_overview(refresh=refresh)
+
+
+@router.get("/api/market/gex/{symbol}", response_model=GexLevelsResponse)
+async def get_market_gex(
+    request: Request,
+    symbol: str,
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_gex_levels(symbol=symbol, refresh=refresh)
+
+
+@router.get("/api/market/positioning", response_model=MarketPositioningResponse)
+async def get_market_positioning(
+    request: Request,
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_market_positioning(refresh=refresh)
+
+
+@router.get("/api/market/macro-shield", response_model=MacroShieldResponse)
+async def get_market_macro_shield(
+    request: Request,
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_macro_shield(refresh=refresh)
+
+
+@router.get("/api/market/scanner/signals", response_model=SignalScannerResponse)
+async def get_market_signal_scanner(
+    request: Request,
+    pool: str = Query(default="sp_core", pattern="^(sp_core|watchlist|all)$"),
+    grade: str = Query(default="all", pattern="^(all|A|B|C)$"),
+    side: str = Query(default="all", pattern="^(all|left|right)$"),
+    q: str = Query(default=""),
+    refresh: bool = Query(default=False),
+):
+    hub = request.app.state.market_hub
+    return await hub.get_signal_scanner(pool=pool, grade=grade, side=side, q=q, refresh=refresh)
 
 
 @router.get("/api/heatmaps", response_model=list[HeatmapPresetModel])
