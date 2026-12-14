@@ -8,6 +8,8 @@ interface LocalizedInputEntry {
 const SCRIPT_TITLE_ZH_MAP: Record<string, string> = {
   "apex signal matrix pro": "ASM Pro 交易信号矩阵",
   "asm pro": "ASM Pro 交易信号矩阵",
+  "gex option walls": "GEX 期权 Gamma 墙",
+  gex: "GEX 期权 Gamma 墙",
 };
 
 const GROUP_ZH_MAP: Record<string, string> = {

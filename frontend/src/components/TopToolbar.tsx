@@ -79,8 +79,8 @@ export function TopToolbar() {
   const {
     splitMode, syncOptions, layoutId, layoutName, savedLayouts, layoutToast, showSessionHighlight, timezone,
     theme, colorScheme, showEventMarkers, replay, alerts, drawingUndoStack, drawingRedoStack, favoriteIntervals,
-    compareSymbols, indicatorTemplates, bottomDrawerOpen, bottomTab, marketOverviewOpen, gexOverlayEnabled, heatmapFullscreen, quantFullscreen, quantRunningCount,
-    setInterval, setMarketOverviewOpen, setGexOverlayEnabled, setHeatmapFullscreen, setQuantFullscreen, toggleFavoriteInterval, setSessionMode, toggleSessionHighlight,
+    compareSymbols, indicatorTemplates, bottomDrawerOpen, bottomTab, marketOverviewOpen, heatmapFullscreen, quantFullscreen, quantRunningCount,
+    setInterval, setMarketOverviewOpen, setHeatmapFullscreen, setQuantFullscreen, toggleFavoriteInterval, setSessionMode, toggleSessionHighlight,
     toggleEventMarkers, startReplaySelection, exitReplay, openAlertCreator, undoDrawing, redoDrawing,
     setChartStyle, setTimezone, toggleTheme, toggleColorScheme, setSearchModalOpen, setIndicatorModalOpen,
     setPineImportModalOpen, setChartSettingsModalOpen, setCompareModalOpen, setBottomDrawer, loadPaneData,
@@ -93,9 +93,9 @@ export function TopToolbar() {
       timezone: s.timezone, theme: s.theme, colorScheme: s.colorScheme, showEventMarkers: s.showEventMarkers,
       replay: s.replay, alerts: s.alerts, drawingUndoStack: s.drawingUndoStack, drawingRedoStack: s.drawingRedoStack,
       favoriteIntervals: s.favoriteIntervals, compareSymbols: s.compareSymbols, indicatorTemplates: s.indicatorTemplates,
-      bottomDrawerOpen: s.bottomDrawerOpen, bottomTab: s.bottomTab, marketOverviewOpen: s.marketOverviewOpen, gexOverlayEnabled: s.gexOverlayEnabled, heatmapFullscreen: s.heatmapFullscreen,
+      bottomDrawerOpen: s.bottomDrawerOpen, bottomTab: s.bottomTab, marketOverviewOpen: s.marketOverviewOpen, heatmapFullscreen: s.heatmapFullscreen,
       quantFullscreen: s.quantFullscreen, quantRunningCount: s.quantRunningCount,
-      setInterval: s.setInterval, setMarketOverviewOpen: s.setMarketOverviewOpen, setGexOverlayEnabled: s.setGexOverlayEnabled, setHeatmapFullscreen: s.setHeatmapFullscreen, setQuantFullscreen: s.setQuantFullscreen, toggleFavoriteInterval: s.toggleFavoriteInterval,
+      setInterval: s.setInterval, setMarketOverviewOpen: s.setMarketOverviewOpen, setHeatmapFullscreen: s.setHeatmapFullscreen, setQuantFullscreen: s.setQuantFullscreen, toggleFavoriteInterval: s.toggleFavoriteInterval,
       setSessionMode: s.setSessionMode, toggleSessionHighlight: s.toggleSessionHighlight, toggleEventMarkers: s.toggleEventMarkers,
       startReplaySelection: s.startReplaySelection, exitReplay: s.exitReplay, openAlertCreator: s.openAlertCreator,
       undoDrawing: s.undoDrawing, redoDrawing: s.redoDrawing, setChartStyle: s.setChartStyle, setTimezone: s.setTimezone,
@@ -336,7 +336,6 @@ export function TopToolbar() {
               </div>
             )}
           </div>
-          <button onClick={() => setGexOverlayEnabled(!gexOverlayEnabled)} data-testid="gex-toggle-btn" className={`flex items-center gap-1 px-1.5 py-1 rounded border cursor-pointer transition whitespace-nowrap ${gexOverlayEnabled ? "bg-[#f59e0b] text-black border-[#f59e0b] font-semibold" : "border-[var(--tv-border)] text-[#f59e0b] hover:border-[#f59e0b]"}`} title="在主图叠加美股期权 GEX Call/Put 墙与 Gamma Flip 关键位" aria-label="GEX期权墙"><Layers className="w-3.5 h-3.5" /><span>GEX</span></button>
           <button onClick={() => setMarketOverviewOpen(!marketOverviewOpen)} className={`flex items-center gap-1 px-1.5 py-1 rounded border cursor-pointer transition whitespace-nowrap ${marketOverviewOpen ? "bg-[#0ea5e9] text-white border-[#0ea5e9] font-medium" : "border-[var(--tv-border)] text-[#38bdf8] hover:border-[#38bdf8]"}`} title="展开或收起美股四大指数与市场宽度大盘看板" aria-label="美股大盘"><BarChart3 className="w-3.5 h-3.5" /><span>大盘</span></button>
           <button onClick={() => setHeatmapFullscreen(!heatmapFullscreen)} className={`p-1.5 rounded cursor-pointer transition ${heatmapFullscreen ? "bg-[var(--tv-accent)] text-white" : "hover:bg-[var(--tv-panel-hover)] text-[#26a69a]"}`} title="全屏大盘云图 (Market Heatmap)" aria-label="大盘云图"><MapIcon className="w-3.5 h-3.5" /></button>
           <button onClick={() => setQuantFullscreen(!quantFullscreen)} className={`flex items-center gap-1 px-1.5 py-1 rounded border cursor-pointer transition whitespace-nowrap ${quantFullscreen ? "bg-[var(--tv-accent)] text-white border-[var(--tv-accent)] font-medium" : "border-[#26a69a]/50 text-[#26a69a] hover:bg-[#26a69a]/12"}`} title="打开欧易全自动量化控制台"><Bot className="w-3.5 h-3.5" /><span>量化<span className="hidden 2xl:inline">控制台</span></span>{quantRunningCount > 0 && <span className="px-1 rounded-full bg-[#26a69a] text-white text-[10px] font-mono">{quantRunningCount}</span>}</button>
@@ -358,7 +357,6 @@ export function TopToolbar() {
               <Bot className="w-4 h-4" />
               {quantRunningCount > 0 && <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-1 rounded-full bg-[#26a69a] text-white text-[9px] font-bold flex items-center justify-center">{quantRunningCount}</span>}
             </button>
-            <button onClick={() => setGexOverlayEnabled(!gexOverlayEnabled)} aria-label="GEX期权墙" title="GEX期权墙" className={`touch-target w-8 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] cursor-pointer ${gexOverlayEnabled ? "text-black bg-[#f59e0b]" : "text-[#f59e0b]"}`}><Layers className="w-4 h-4" /></button>
             <button onClick={() => setMarketOverviewOpen(!marketOverviewOpen)} aria-label="美股大盘" title="美股大盘" className={`touch-target w-8 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] cursor-pointer ${marketOverviewOpen ? "text-white bg-[#0ea5e9]" : "text-[#38bdf8]"}`}><BarChart3 className="w-4 h-4" /></button>
             <button onClick={() => { useAppStore.getState().setRightPanelTab("heatmap"); useAppStore.getState().setMobileSheet("market"); }} aria-label="大盘云图" title="大盘云图" className="touch-target w-8 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[#26a69a] cursor-pointer"><MapIcon className="w-4 h-4" /></button>
             <button onClick={() => setIndicatorModalOpen(true)} aria-label="技术指标" title="技术指标" className="touch-target w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><Activity className="w-4 h-4 text-[var(--tv-accent)]" /></button>

@@ -6,7 +6,6 @@ export const KEYS = {
   chartSettings: "openview_chart_settings",
   rightDrawerOpen: "openview_right_drawer_open",
   rightDrawerWidth: "openview_right_drawer_width",
-  gexOverlayEnabled: "openview_gex_overlay",
 } as const;
 
 export const DEFAULT_CHART_SETTINGS: ChartAppearanceSettings = {
