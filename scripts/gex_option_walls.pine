@@ -9,9 +9,9 @@ string GRP_HUD = "仪表盘 HUD"
 
 bool autoFetch = input.bool(true, "自动拉取实时期权链 GEX", group=GRP_DATA, tooltip="挂载或切换美股标的时由 OpenView 自动注入实时 Call 墙 / G-Flip / Put 墙数据；关闭后使用下方手动价位")
 
-bool showCallWall = input.bool(true, "显示 Call 墙 (阻力位)", group=GRP_LEVELS)
-bool showGammaFlip = input.bool(true, "显示 Gamma Flip (多空分界)", group=GRP_LEVELS)
-bool showPutWall = input.bool(true, "显示 Put 墙 (支撑位)", group=GRP_LEVELS)
+bool showCallWall = input.bool(true, "显示 Call 墙 · 阻力位", group=GRP_LEVELS)
+bool showGammaFlip = input.bool(true, "显示 Gamma Flip · 多空分界", group=GRP_LEVELS)
+bool showPutWall = input.bool(true, "显示 Put 墙 · 支撑位", group=GRP_LEVELS)
 
 float manualCallWall = input.float(0.0, "手动 Call 墙价格", minval=0.0, step=0.5, group=GRP_LEVELS, tooltip="仅在关闭自动拉取且数值大于 0 时生效")
 float manualGammaFlip = input.float(0.0, "手动 G-Flip 价格", minval=0.0, step=0.5, group=GRP_LEVELS, tooltip="仅在关闭自动拉取且数值大于 0 时生效")

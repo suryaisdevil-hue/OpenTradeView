@@ -86,7 +86,14 @@ describe("Pine-GEX 实时数据桥接与 .pine 脚本执行", () => {
 
   it("gex_option_walls.pine 在注入 SPY 实时期权链时可零报错运行并输出 3 条线与 HUD 表格", async () => {
     const metas = extractPineInputs(pineSource);
-    expect(metas.length).toBeGreaterThanOrEqual(8);
+    expect(metas.length).toBe(10);
+    const byVar = new Map(metas.map((m) => [m.varId, m]));
+    expect(byVar.get("showCallWall")?.title).toBe("显示 Call 墙 · 阻力位");
+    expect(byVar.get("showCallWall")?.group).toBe("关键位与手动覆盖");
+    expect(byVar.get("showGammaFlip")?.title).toBe("显示 Gamma Flip · 多空分界");
+    expect(byVar.get("showGammaFlip")?.group).toBe("关键位与手动覆盖");
+    expect(byVar.get("showPutWall")?.title).toBe("显示 Put 墙 · 支撑位");
+    expect(byVar.get("showPutWall")?.group).toBe("关键位与手动覆盖");
 
     const injected = injectOpenViewGexData(pineSource, SPY_GEX_SAMPLE);
     const res = await runPineScript(injected, makeBars(), "SPY", "5m");
