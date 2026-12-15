@@ -57,7 +57,7 @@ OVERNIGHT_FETCH_SPECS: dict[str, tuple[str, str, str, int | None]] = {
 
 _RAW_CACHE: TTLCache[tuple[str, str, str], list[BarModel]] = TTLCache(maxsize=512, default_ttl=12.0)
 _BOATS_CACHE: TTLCache[tuple[str, int], list[BarModel]] = TTLCache(maxsize=512, default_ttl=20.0)
-_RH_QUOTES_CACHE: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=1024, default_ttl=60.0)
+_RH_QUOTES_CACHE: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=1024, default_ttl=15.0)
 
 
 def to_robinhood_symbol(symbol: str) -> str:
@@ -509,8 +509,8 @@ async def fetch_watchlist_overnight_entries(
     return entries
 
 
-async def fetch_robinhood_quotes_batch(symbols: list[str], chunk_size: int = 40) -> dict[str, dict[str, Any]]:
-    """批量获取美股在 Robinhood 的日盘收盘价、前收盘价与扩展盘参考价（60s TTL 缓存）。"""
+async def fetch_robinhood_quotes_batch(symbols: list[str], chunk_size: int = 100) -> dict[str, dict[str, Any]]:
+    """并发批量获取美股在 Robinhood 的日盘收盘价、前收盘价与扩展盘实时参考价（15s TTL 缓存）。"""
     out: dict[str, dict[str, Any]] = {}
     to_fetch: list[str] = []
     seen: set[str] = set()
@@ -528,24 +528,28 @@ async def fetch_robinhood_quotes_batch(symbols: list[str], chunk_size: int = 40)
 
     client = get_http_client()
     step = max(1, chunk_size)
-    for i in range(0, len(to_fetch), step):
-        chunk = to_fetch[i : i + step]
+    chunks = [to_fetch[i : i + step] for i in range(0, len(to_fetch), step)]
+    sem = asyncio.Semaphore(6)
+
+    async def _fetch_chunk(chunk: list[str]) -> dict[str, dict[str, Any]]:
         rh_to_orig: dict[str, list[str]] = {}
         for orig in chunk:
             rh_to_orig.setdefault(to_robinhood_symbol(orig), []).append(orig)
-        try:
-            resp = await client.get(
-                ROBINHOOD_QUOTES_URL,
-                params={"symbols": ",".join(rh_to_orig.keys())},
-                headers=_RH_HEADERS,
-                timeout=8.0,
-            )
-            resp.raise_for_status()
-            payload = resp.json()
-        except Exception as exc:
-            logger.debug("Robinhood 批量基础报价拉取失败 (%d 标的): %s", len(chunk), exc)
-            continue
+        async with sem:
+            try:
+                resp = await client.get(
+                    ROBINHOOD_QUOTES_URL,
+                    params={"symbols": ",".join(rh_to_orig.keys())},
+                    headers=_RH_HEADERS,
+                    timeout=8.0,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            except Exception as exc:
+                logger.debug("Robinhood 批量基础报价拉取失败 (%d 标的): %s", len(chunk), exc)
+                return {}
 
+        chunk_out: dict[str, dict[str, Any]] = {}
         for item in payload.get("results") or []:
             if not isinstance(item, dict):
                 continue
@@ -561,5 +565,11 @@ async def fetch_robinhood_quotes_batch(symbols: list[str], chunk_size: int = 40)
             }
             for orig in rh_to_orig.get(rh_sym, [rh_sym]):
                 _RH_QUOTES_CACHE.set(orig, parsed)
-                out[orig] = parsed
+                chunk_out[orig] = parsed
+        return chunk_out
+
+    results = await asyncio.gather(*(_fetch_chunk(c) for c in chunks), return_exceptions=True)
+    for res in results:
+        if isinstance(res, dict):
+            out.update(res)
     return out
