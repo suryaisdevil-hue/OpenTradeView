@@ -375,7 +375,8 @@ export const useAppStore = create<AppState>((set, get) => {
         const prevMetas = curMounted.inputMetas.length > 0 ? curMounted.inputMetas : placeholder.inputMetas;
         const done: MountedScriptOverlay = {
           id: scriptId, scriptId: saved?.id ?? null, name: res.title || name, shortTitle: res.shortTitle || res.title || name,
-          visible: curMounted.visible, overlay: res.overlay, running: false, error: null, revision: ++pineRevisionSeq, inputs,
+          visible: curMounted.visible, overlay: res.overlay, running: false, error: null, revision: ++pineRevisionSeq,
+          computedSymbol: reqSymbol, computedInterval: reqInterval, inputs,
           inputMetas: res.inputMetas.length > 0 ? res.inputMetas : prevMetas,
           plots: res.plots, fills: res.fills, bgcolors: res.bgcolors, barcolors: res.barcolors, shapes: res.shapes, lines: res.lines, labels: res.labels, boxes: res.boxes, tables: res.tables, markers: res.markers, warnings: res.warnings,
         };
@@ -433,7 +434,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
     setScriptOverlay: (scriptOverlay) => set((s) => {
       const withoutBt = s.mountedScripts.filter((m) => m.id !== "backtest-overlay");
-      return scriptOverlay ? { scriptOverlay, mountedScripts: [...withoutBt, { ...emptyMountedOverlay("backtest-overlay", null, scriptOverlay.name, "", {}, false), shortTitle: scriptOverlay.name, visible: scriptOverlay.visible, plots: scriptOverlay.plots, markers: scriptOverlay.markers }] } : { scriptOverlay: null, mountedScripts: withoutBt };
+      const activePane = getActivePane(s);
+      return scriptOverlay ? { scriptOverlay, mountedScripts: [...withoutBt, { ...emptyMountedOverlay("backtest-overlay", null, scriptOverlay.name, "", {}, false), shortTitle: scriptOverlay.name, visible: scriptOverlay.visible, computedSymbol: activePane?.symbol, computedInterval: activePane?.interval, plots: scriptOverlay.plots, markers: scriptOverlay.markers }] } : { scriptOverlay: null, mountedScripts: withoutBt };
     }),
     toggleScriptOverlayVisible: () => set((s) => s.scriptOverlay ? {
       scriptOverlay: { ...s.scriptOverlay, visible: !s.scriptOverlay.visible },

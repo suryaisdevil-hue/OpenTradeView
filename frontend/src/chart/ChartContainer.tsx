@@ -171,11 +171,16 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     if (chartStyle === "point_figure") return pfColumns;
     return bars;
   }, [bars, chartStyle, pfColumns]);
+  const activeMountedScripts = useMemo(
+    () => mountedScripts.filter((sc) => !sc.computedSymbol || (sc.computedSymbol === symbol && (!sc.computedInterval || sc.computedInterval === interval))),
+    [mountedScripts, symbol, interval]
+  );
+  const activeScriptIdSet = useMemo(() => new Set(activeMountedScripts.map((sc) => sc.id)), [activeMountedScripts]);
   const barColorMap = useMemo(() => {
     const m = new Map<number, string>();
-    if (isPaneActive && visibilityLayers.scriptsAndPositions) for (const sc of mountedScripts) if (sc.visible) for (const bc of sc.barcolors) m.set(bc.time, bc.color);
+    if (isPaneActive && visibilityLayers.scriptsAndPositions) for (const sc of activeMountedScripts) if (sc.visible) for (const bc of sc.barcolors) m.set(bc.time, bc.color);
     return m;
-  }, [isPaneActive, visibilityLayers.scriptsAndPositions, mountedScripts]);
+  }, [isPaneActive, visibilityLayers.scriptsAndPositions, activeMountedScripts]);
 
   const liveStateRef = useRef({ barMap, bars, drawings, selectedDrawingId, allDrawingsVisible, activeTool, magnetMode, syncOptions, isPaneActive, isReplayPane, loadingOlderBars: Boolean(loadingOlderBars), hasMoreHistory: hasMoreHistory ?? true });
   liveStateRef.current = { barMap, bars, drawings, selectedDrawingId, allDrawingsVisible, activeTool, magnetMode, syncOptions, isPaneActive, isReplayPane, loadingOlderBars: Boolean(loadingOlderBars), hasMoreHistory: hasMoreHistory ?? true };
@@ -318,8 +323,8 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     const prevLogicalRange = chart.timeScale().getVisibleLogicalRange(), historyKey = `${symbol}:${interval}`;
     const isPrepended = prevHistoryKeyRef.current === historyKey && prevFirstTsRef.current !== null && bars.length > prevTotalCountRef.current && bars.length > 0 && bars[0].ts < prevFirstTsRef.current;
     const prependedCount = isPrepended ? bars.length - prevTotalCountRef.current : 0;
-    const structKey = buildStructKey({ symbol, interval, chartStyle, upColor, downColor, splitMode, isPaneActive, replayCutoff: isReplayPane ? replay.cutoffIndex : null, firstTs: bars[0]?.ts ?? null }, indicators, mountedScripts, visibilityLayers, compareSymbols);
-    const pineRevKey = buildPineRevKey(mountedScripts);
+    const structKey = buildStructKey({ symbol, interval, chartStyle, upColor, downColor, splitMode, isPaneActive, replayCutoff: isReplayPane ? replay.cutoffIndex : null, firstTs: bars[0]?.ts ?? null }, indicators, activeMountedScripts, visibilityLayers, compareSymbols);
+    const pineRevKey = buildPineRevKey(activeMountedScripts);
     const prevCount = lastBarCountRef.current, prevLastTs = lastBarTsRef.current, lastBar = bars[bars.length - 1] ?? null, lastDisplay = displayBars[displayBars.length - 1] ?? null;
 
     if (mainSeriesRef.current && indSessionRef.current && seriesStructKeyRef.current === structKey && INCREMENTAL_STYLES.has(chartStyle) && lastBar && lastDisplay && prevCount > 0 && prevLastTs !== null && (bars.length === prevCount || bars.length === prevCount + 1) && lastBar.ts >= prevLastTs) {
@@ -342,7 +347,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
         for (const fn of tailUpdatersRef.current) fn(snap, lastBar, bars);
         if (pineRevKey !== pineRevKeyRef.current && isPaneActive && visibilityLayers.scriptsAndPositions && bars.length > 0) {
           const firstTs = bars[0].ts, lastTs = lastBar.ts;
-          const scriptMap = new Map(mountedScripts.map((s) => [s.id, s]));
+          const scriptMap = new Map(activeMountedScripts.map((s) => [s.id, s]));
           for (const entry of pinePlotEntriesRef.current) {
             const plt = scriptMap.get(entry.scriptId)?.plots[entry.plotIdx];
             if (!plt) continue;
@@ -514,7 +519,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
 
     if (isPaneActive && visibilityLayers.scriptsAndPositions && bars.length > 0) {
       const firstTs = bars[0].ts, lastTs = bars[bars.length - 1].ts;
-      for (const sc of mountedScripts) {
+      for (const sc of activeMountedScripts) {
         if (!sc.visible) continue;
         let scriptSubPaneIdx: number | null = null;
         for (const [plotIdx, plt] of sc.plots.entries()) {
@@ -553,7 +558,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     else if (isSameSeriesRebuild && prevLogicalRange) chart.timeScale().setVisibleLogicalRange(prevLogicalRange);
     else setHoverBar(bars[bars.length - 1] ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayBars, bars, chartStyle, indicators, upColor, downColor, splitMode, isPaneActive, mountedScripts, visibilityLayers, compareSymbols, barColorMap]);
+  }, [displayBars, bars, chartStyle, indicators, upColor, downColor, splitMode, isPaneActive, activeMountedScripts, visibilityLayers, compareSymbols, barColorMap]);
 
   useEffect(() => {
     const series = mainSeriesRef.current; if (!series) return;
@@ -573,7 +578,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   }, [isPaneActive, symbol, paperSnapshot, liveQuote, bars, visibilityLayers.scriptsAndPositions, chartStyle, displayBars]);
 
   useEffect(() => { sessionPrimRef.current.setData(bars, showSessionHighlight); stylePrimRef.current.setData({ style: chartStyle, bars, pfColumns, upColor, downColor }); }, [bars, showSessionHighlight, chartStyle, pfColumns, upColor, downColor]);
-  useEffect(() => { pinePrimRef.current.setState(bars, isPaneActive && visibilityLayers.scriptsAndPositions ? mountedScripts : []); }, [bars, isPaneActive, mountedScripts, visibilityLayers.scriptsAndPositions]);
+  useEffect(() => { pinePrimRef.current.setState(bars, isPaneActive && visibilityLayers.scriptsAndPositions ? activeMountedScripts : []); }, [bars, isPaneActive, activeMountedScripts, visibilityLayers.scriptsAndPositions]);
   useEffect(() => { syncDrawingPrim(); }, [drawings, bars, selectedDrawingId, allDrawingsVisible, activeTool]);
 
   useEffect(() => {
@@ -605,11 +610,11 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       if (p && p.entryTime >= firstTs && p.entryTime <= lastTs) markers.push({ time: p.entryTime as Time, position: p.side === "long" ? "belowBar" : "aboveBar", shape: p.side === "long" ? "arrowUp" : "arrowDown", color: p.side === "long" ? "#26a69a" : "#ef5350", text: p.side === "long" ? "持多" : "持空" });
     }
     if (isPaneActive && visibilityLayers.scriptsAndPositions) {
-      for (const sc of mountedScripts) if (sc.visible) for (const m of sc.markers) if (m.time >= firstTs && m.time <= lastTs) markers.push({ time: m.time as Time, position: m.position, shape: m.shape, color: m.color, text: m.text });
+      for (const sc of activeMountedScripts) if (sc.visible) for (const m of sc.markers) if (m.time >= firstTs && m.time <= lastTs) markers.push({ time: m.time as Time, position: m.position, shape: m.shape, color: m.color, text: m.text });
     }
     markers.sort((a, b) => Number(a.time) - Number(b.time));
     plugin.setMarkers(markers);
-  }, [bars, symbol, interval, showEventMarkers, eventsBySymbol, isReplayPane, replay.account, isPaneActive, mountedScripts, visibilityLayers.scriptsAndPositions]);
+  }, [bars, symbol, interval, showEventMarkers, eventsBySymbol, isReplayPane, replay.account, isPaneActive, activeMountedScripts, visibilityLayers.scriptsAndPositions]);
 
   const getChartPoint = (clientX: number, clientY: number): DrawingPoint | null => {
     const chart = chartRef.current, series = mainSeriesRef.current, el = containerRef.current; if (!chart || !series || !el) return null;
@@ -839,7 +844,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
             );
           })}
           {!legendCollapsed && mountedScripts.map((sc) => {
-            const visiblePlots = sc.visible && targetBar ? sc.plots.filter((pt) => pt.display !== "none").slice(0, 4) : [];
+            const visiblePlots = sc.visible && targetBar && activeScriptIdSet.has(sc.id) ? sc.plots.filter((pt) => pt.display !== "none").slice(0, 4) : [];
             return (
               <div key={sc.id} className="pointer-events-auto flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--tv-bg)]/85 border border-[var(--tv-border)]/80 backdrop-blur-[2px] text-[11px] shadow-sm max-w-full">
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sc.error ? "bg-[#ef5350]" : sc.running ? "bg-[#f59e0b] animate-pulse" : sc.visible ? "bg-[#26a69a]" : "bg-slate-500"}`} />
@@ -871,7 +876,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       )}
 
       {isPaneActive && countdownText && <div aria-label="K线收盘倒计时" className="pointer-events-none absolute top-1.5 right-[74px] z-20 px-1.5 py-0.5 rounded bg-[var(--tv-panel)]/90 border border-[var(--tv-border)] text-[10px] font-mono text-[var(--tv-accent)] shadow-sm" title="距离当前周期 K 线收盘剩余时间">⏱ {countdownText}</div>}
-      {isPaneActive && visibilityLayers.scriptsAndPositions && <PineTableOverlay scripts={mountedScripts} />}
+      {isPaneActive && visibilityLayers.scriptsAndPositions && <PineTableOverlay scripts={activeMountedScripts} />}
       {isPaneActive && isBoxZoomed && (
         <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => { chartRef.current?.timeScale().fitContent(); setIsBoxZoomed(false); }} className="pointer-events-auto absolute bottom-9 right-[74px] z-20 flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--tv-panel)]/95 border border-[var(--tv-border)] text-[11px] text-[var(--tv-text)] hover:border-[var(--tv-accent)] shadow cursor-pointer" title="恢复默认时间视野">
           <RotateCcw className="w-3 h-3 text-[var(--tv-accent)]" /><span>复位缩放</span>

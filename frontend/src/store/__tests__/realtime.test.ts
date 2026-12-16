@@ -373,4 +373,70 @@ describe("实时行情状态与增量 K 线 Store", () => {
       });
     }
   });
+
+  it("mountScript 会记录 computedSymbol/computedInterval 以便跨分屏切换隔离旧标的价位", async () => {
+    const orig = useAppStore.getState();
+    const pane1 = {
+      ...orig.panes[0],
+      id: "pane-soxl",
+      symbol: "SOXL",
+      interval: "5m" as const,
+      bars: [{ ts: 1764700000, open: 32, high: 33, low: 31, close: 32.5, volume: 100, session: "regular" as const, trade_date: "2026-12-15" }],
+    };
+    const pane2 = {
+      ...orig.panes[0],
+      id: "pane-nvda",
+      symbol: "NVDA",
+      interval: "15m" as const,
+      bars: [{ ts: 1764700000, open: 120, high: 122, low: 119, close: 121.5, volume: 200, session: "regular" as const, trade_date: "2026-12-15" }],
+    };
+    const runSpy = vi.spyOn(pineRunner, "runPineScript").mockImplementation(async (_code, _bars, sym) => ({
+      title: "Test Overlay",
+      shortTitle: "TEST",
+      overlay: true,
+      inputMetas: [],
+      plots: [{ title: "Line", color: "#fff", pane: "main", data: [{ time: 1764700000, value: sym === "SOXL" ? 32.5 : 121.5 }] }],
+      fills: [],
+      bgcolors: [],
+      barcolors: [],
+      shapes: [],
+      lines: [],
+      labels: [],
+      boxes: [],
+      tables: [],
+      markers: [],
+      trades: [],
+      equityCurve: [],
+      metrics: null,
+      warnings: [],
+    }));
+    try {
+      useAppStore.setState({
+        panes: [pane1, pane2],
+        activePaneId: pane1.id,
+        scripts: [{ id: "sc-iso", name: "Test Overlay", engine: "pine", code: 'indicator("T")', params: {}, updated_at: 1 }],
+        mountedScripts: [],
+      });
+      await useAppStore.getState().mountScript("sc-iso", { persist: false });
+      let ms = useAppStore.getState().mountedScripts[0];
+      expect(ms.computedSymbol).toBe("SOXL");
+      expect(ms.computedInterval).toBe("5m");
+      expect(ms.plots[0].data[0].value).toBe(32.5);
+
+      useAppStore.setState({ activePaneId: pane2.id });
+      await useAppStore.getState().mountScript("sc-iso", { persist: false });
+      ms = useAppStore.getState().mountedScripts[0];
+      expect(ms.computedSymbol).toBe("NVDA");
+      expect(ms.computedInterval).toBe("15m");
+      expect(ms.plots[0].data[0].value).toBe(121.5);
+    } finally {
+      runSpy.mockRestore();
+      useAppStore.setState({
+        panes: orig.panes,
+        activePaneId: orig.activePaneId,
+        scripts: orig.scripts,
+        mountedScripts: orig.mountedScripts,
+      });
+    }
+  });
 });

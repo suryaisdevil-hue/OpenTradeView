@@ -168,7 +168,7 @@ export interface ScriptTradeMarker { time: number; position: "aboveBar" | "below
 export interface ScriptOverlayState { name: string; visible: boolean; plots: ScriptPlotSeries[]; markers: ScriptTradeMarker[]; }
 export interface MountedScriptOverlay {
   id: string; scriptId: string | null; name: string; shortTitle?: string; visible: boolean; overlay: boolean;
-  running?: boolean; error?: string | null; revision?: number; inputs: Record<string, unknown>; inputMetas: PineInputMeta[];
+  running?: boolean; error?: string | null; revision?: number; computedSymbol?: string; computedInterval?: Interval; inputs: Record<string, unknown>; inputMetas: PineInputMeta[];
   plots: ScriptPlotSeries[]; fills: PineFillSpec[]; bgcolors: PineBgColorPoint[]; barcolors: PineBarColorPoint[];
   shapes: PineShapePoint[]; lines: PineLineDrawing[]; labels: PineLabelDrawing[]; boxes: PineBoxDrawing[];
   tables: PineTableDrawing[]; markers: ScriptTradeMarker[]; warnings?: string[];
