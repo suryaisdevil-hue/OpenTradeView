@@ -236,25 +236,25 @@ export function MarketHeatmapView({ mode = "drawer", onSelectSymbol }: { mode?: 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sparkCacheRef = useRef<Map<string, HeatmapSparklineItem>>(new Map());
 
-  const loadHeatmap = useCallback(async () => {
-    setLoading(true);
+  const loadHeatmap = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       setHeatmap(await api.getMarketHeatmap(presetId, activeWatchlistGroupId, sessionMode));
     } catch {
-      setHeatmap(null);
+      if (!silent) setHeatmap(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [presetId, activeWatchlistGroupId, sessionMode]);
 
   useEffect(() => {
     setFocusedSector(null);
     setHoveredState(null);
-    void loadHeatmap();
+    void loadHeatmap(false);
     const timer = window.setInterval(() => {
       if (isTabHidden()) return;
-      void loadHeatmap();
-    }, 45_000);
+      void loadHeatmap(true);
+    }, 20_000);
     return () => window.clearInterval(timer);
   }, [loadHeatmap]);
 

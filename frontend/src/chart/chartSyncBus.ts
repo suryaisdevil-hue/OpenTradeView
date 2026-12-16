@@ -3,6 +3,7 @@ import type { IChartApi, IRange, ISeriesApi, SeriesType, Time } from "lightweigh
 interface RegisteredChart {
   chart: IChartApi;
   series: ISeriesApi<SeriesType, Time> | null;
+  resolveTargetPrice?: (time: Time) => number | null;
 }
 
 class ChartSyncBus {
@@ -10,8 +11,13 @@ class ChartSyncBus {
   private syncingCrosshair = false;
   private syncingRange = false;
 
-  register(paneId: string, chart: IChartApi, series: ISeriesApi<SeriesType, Time> | null): void {
-    this.charts.set(paneId, { chart, series });
+  register(
+    paneId: string,
+    chart: IChartApi,
+    series: ISeriesApi<SeriesType, Time> | null,
+    resolveTargetPrice?: (time: Time) => number | null,
+  ): void {
+    this.charts.set(paneId, { chart, series, resolveTargetPrice });
   }
 
   updateSeries(paneId: string, series: ISeriesApi<SeriesType, Time> | null): void {
@@ -32,8 +38,13 @@ class ChartSyncBus {
       for (const [paneId, entry] of this.charts.entries()) {
         if (paneId === sourcePaneId) continue;
         try {
-          if (time !== undefined && price !== undefined && entry.series) {
-            entry.chart.setCrosshairPosition(price, time, entry.series);
+          if (time !== undefined && entry.series) {
+            const targetPrice = entry.resolveTargetPrice ? entry.resolveTargetPrice(time) : price;
+            if (targetPrice !== null && targetPrice !== undefined && Number.isFinite(targetPrice)) {
+              entry.chart.setCrosshairPosition(targetPrice, time, entry.series);
+            } else {
+              entry.chart.clearCrosshairPosition();
+            }
           } else {
             entry.chart.clearCrosshairPosition();
           }

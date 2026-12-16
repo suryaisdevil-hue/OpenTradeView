@@ -15,7 +15,7 @@ from app.models import (
     HeatmapItemModel, HeatmapSparklineItemModel, MarketBreadthModel,
     MarketBreadthPairModel, MarketIndexCandleModel, MarketIndexCardModel, MarketOverviewResponse,
 )
-from app.providers.overnight import fetch_robinhood_quotes_batch, fetch_watchlist_overnight_entries
+from app.providers.overnight import fetch_robinhood_quotes_batch
 from app.sessions import SESSION_LABELS, classify_us_equity_session
 
 logger = logging.getLogger("openview.market_map")
@@ -277,22 +277,34 @@ def apply_overnight_heatmap_overlay(
     items: list[HeatmapItemModel],
     overnight_entries: dict[str, dict[str, Any]],
     rh_quotes: dict[str, dict[str, Any]],
+    *,
+    rth_close_map: dict[str, float] | None = None,
 ) -> int:
-    """将夜盘（BOATS / Robinhood）最新成交价与相对日盘收盘的涨跌幅叠加到云图节点。"""
+    """将盘前/盘后/夜盘实时扩展盘成交价与相对官方日盘收盘价的涨跌幅叠加到云图节点。"""
     updated = 0
     for item in items:
         sym = item.symbol.upper()
         base_px = item.price
         ov = overnight_entries.get(sym) or {}
         rh = rh_quotes.get(sym) or {}
+        official_rth = clean_float(rth_close_map.get(sym)) if rth_close_map else None
         ov_px = clean_float(ov.get("price"))
-        ov_base = clean_float(ov.get("prev_close")) or clean_float(rh.get("last_trade_price")) or base_px
+        ov_base = (
+            clean_float(ov.get("prev_close"))
+            or (official_rth if official_rth and official_rth > 0 else None)
+            or clean_float(rh.get("last_trade_price"))
+            or base_px
+        )
 
         if ov_px is None or ov_px <= 0:
             ext_px = clean_float(rh.get("last_extended_hours_trade_price"))
             if ext_px is not None and ext_px > 0:
                 ov_px = ext_px
-                ov_base = clean_float(rh.get("last_trade_price")) or base_px
+                ov_base = (
+                    (official_rth if official_rth and official_rth > 0 else None)
+                    or clean_float(rh.get("last_trade_price"))
+                    or base_px
+                )
 
         if ov_px is not None and ov_px > 0 and ov_base is not None and ov_base > 0:
             chg_abs = ov_px - ov_base
@@ -322,6 +334,7 @@ async def fetch_tv_market_map(
     rows = (resp.json() or {}).get("data") or []
     items: list[HeatmapItemModel] = []
     seen: set[str] = set()
+    rth_close_map: dict[str, float] = {}
     # 全美股榜同时存在 BRK.A/BRK.B 时优先保留已有顺位且去重同前缀双股类
     drop_class_a = preset == "us_all"
     for row in rows:
@@ -331,27 +344,26 @@ async def fetch_tv_market_map(
         if drop_class_a and item.symbol == "BRK-A":
             continue
         seen.add(item.symbol)
+        cols = row.get("d")
+        if isinstance(cols, list) and len(cols) > 2:
+            rth_close = clean_float(cols[2])
+            if rth_close is not None and rth_close > 0:
+                rth_close_map[item.symbol.upper()] = rth_close
         items.append(item)
         if preset == "us_all" and len(items) >= 500:
             break
 
-    # 夜盘时段：为权重最高的头部 120 只个股/ETF 叠加真实夜盘（BOATS / Robinhood）最新成交价与涨跌
-    if session_mode == "eth" and eff_session == "overnight" and items:
-        top_syms = [it.symbol for it in sorted(items, key=lambda x: x.market_cap, reverse=True)[:120]]
+    # 盘前/盘后/夜盘（ETH）：并发叠加 Robinhood 实时扩展盘最新成交价（消除 TradingView 15m 延迟）
+    if session_mode == "eth" and eff_session in ("overnight", "pre", "post") and items:
+        all_syms = [it.symbol for it in sorted(items, key=lambda x: x.market_cap, reverse=True)]
         try:
-            ov_res, rh_res = await asyncio.wait_for(
-                asyncio.gather(
-                    fetch_watchlist_overnight_entries(top_syms),
-                    fetch_robinhood_quotes_batch(top_syms),
-                    return_exceptions=True,
-                ),
+            rh_map = await asyncio.wait_for(
+                fetch_robinhood_quotes_batch(all_syms, chunk_size=100),
                 timeout=8.0,
             )
-            ov_map = ov_res if isinstance(ov_res, dict) else {}
-            rh_map = rh_res if isinstance(rh_res, dict) else {}
-            apply_overnight_heatmap_overlay(items, ov_map, rh_map)
+            apply_overnight_heatmap_overlay(items, {}, rh_map, rth_close_map=rth_close_map)
         except Exception as exc:
-            logger.debug("大盘云图夜盘叠加跳过: %s", exc)
+            logger.debug("大盘云图盘外实时叠加跳过: %s", exc)
 
     return str(cfg["name"]), items, eff_session, session_label
 

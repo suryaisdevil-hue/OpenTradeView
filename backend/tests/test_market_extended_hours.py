@@ -125,3 +125,77 @@ async def test_fetch_market_overview_overnight_uses_futures(monkeypatch):
     assert res.indices[0].symbol == "^GSPC"
     assert res.indices[0].chart_symbol == "ES=F"
     assert res.indices[0].session_badge == "夜盘期货"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("session_name", ["pre", "post", "overnight"])
+async def test_fetch_tv_market_map_eth_overlays_robinhood_live(monkeypatch, session_name):
+    """验证 ETH 模式下 pre/post/overnight 均用 Robinhood 实时报价覆盖延迟 TV 数据，且基准价取官方日盘收盘价。"""
+    rh_calls: list[list[str]] = []
+
+    class _Resp:
+        def __init__(self, payload: dict) -> None:
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return self._payload
+
+    class _FakeHttp:
+        async def post(self, url, json=None, headers=None, timeout=10.0):
+            return _Resp({"data": [_sample_tv_row()]})
+
+    async def _fake_rh_batch(symbols: list[str], chunk_size: int = 100):
+        rh_calls.append(list(symbols))
+        return {
+            "NVDA": {
+                "last_trade_price": 127.00,  # 模拟略偏离的 Robinhood 日盘价
+                "last_extended_hours_trade_price": 133.9065,
+            }
+        }
+
+    monkeypatch.setattr(mm_mod, "get_http_client", lambda: _FakeHttp())
+    monkeypatch.setattr(mm_mod, "classify_us_equity_session", lambda _ts: (session_name, "2026-12-15"))
+    monkeypatch.setattr(mm_mod, "fetch_robinhood_quotes_batch", _fake_rh_batch)
+
+    _name, items, eff_session, _label = await mm_mod.fetch_tv_market_map("sp500", session_mode="eth")
+    assert eff_session == session_name
+    assert rh_calls == [["NVDA"]]
+    assert items[0].price == 133.9065
+    # 必须以 TradingView 官方日盘收盘价 127.53 为基准计算涨跌幅：(133.9065 - 127.53) / 127.53 = 5.0%
+    assert items[0].prev_close == 127.53
+    assert items[0].change_percent == 5.0
+
+
+@pytest.mark.asyncio
+async def test_fetch_tv_market_map_rth_skips_robinhood_overlay(monkeypatch):
+    """验证 RTH 模式不触发 Robinhood 扩展盘覆盖。"""
+    called = False
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"data": [_sample_tv_row()]}
+
+    class _FakeHttp:
+        async def post(self, url, json=None, headers=None, timeout=10.0):
+            return _Resp()
+
+    async def _fake_rh_batch(symbols: list[str], chunk_size: int = 100):
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(mm_mod, "get_http_client", lambda: _FakeHttp())
+    monkeypatch.setattr(mm_mod, "classify_us_equity_session", lambda _ts: ("pre", "2026-12-15"))
+    monkeypatch.setattr(mm_mod, "fetch_robinhood_quotes_batch", _fake_rh_batch)
+
+    _name, items, eff_session, _label = await mm_mod.fetch_tv_market_map("sp500", session_mode="rth")
+    assert eff_session == "regular"
+    assert not called
+    assert items[0].price == 127.53
+    assert items[0].change_percent == 1.56

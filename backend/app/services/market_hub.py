@@ -31,7 +31,7 @@ from app.providers.market_map import (
     FULL_MAP_PRESETS, apply_overnight_heatmap_overlay, fetch_market_overview, fetch_tv_market_map,
     fetch_yahoo_sparklines, normalize_tv_ticker,
 )
-from app.providers.overnight import fetch_robinhood_quotes_batch, fetch_watchlist_overnight_entries
+from app.providers.overnight import fetch_robinhood_quotes_batch
 from app.providers.yahoo import YahooProvider
 from app.sessions import SESSION_LABELS, classify_us_equity_session, is_crypto_symbol
 
@@ -351,9 +351,9 @@ class MarketHubService:
     def __init__(self, provider: MarketDataProvider, db_path: str) -> None:
         self._provider, self._db_path = provider, db_path
         self._snap_cache: TTLCache[str, _SymbolSnap] = TTLCache(maxsize=512, default_ttl=120)
-        self._full_map_cache: TTLCache[str, HeatmapResponse] = TTLCache(maxsize=24, default_ttl=30)
+        self._full_map_cache: TTLCache[str, HeatmapResponse] = TTLCache(maxsize=24, default_ttl=15)
         self._spark_cache: TTLCache[str, HeatmapSparklineItemModel] = TTLCache(maxsize=1024, default_ttl=180)
-        self._overview_cache: TTLCache[str, MarketOverviewResponse] = TTLCache(maxsize=6, default_ttl=30)
+        self._overview_cache: TTLCache[str, MarketOverviewResponse] = TTLCache(maxsize=6, default_ttl=15)
         self._news_cache: TTLCache[str, AggregatedNewsResponse] = TTLCache(maxsize=128, default_ttl=300)
         self._calendar_cache: TTLCache[str, CalendarResponse] = TTLCache(maxsize=32, default_ttl=900)
         self._macro_shield_cache: TTLCache[str, MacroShieldResponse] = TTLCache(maxsize=2, default_ttl=300)
@@ -633,23 +633,15 @@ class MarketHubService:
             for sym in dict.fromkeys(symbols)
             if (s := snaps.get(sym)) is not None
         ]
-        # 自定义云图/自选云图在 ETH 盘外同样叠加夜盘/扩展盘实时报价
+        # 自定义云图/自选云图在 ETH 盘外同样并发叠加 Robinhood 实时扩展盘报价
         if session_mode == "eth" and eff_session in ("overnight", "pre", "post") and raw_items and isinstance(self._provider, (YahooProvider, CompositeMarketDataProvider)):
             try:
-                top_syms = [it.symbol for it in raw_items[:120]]
-                ov_res, rh_res = await asyncio.wait_for(
-                    asyncio.gather(
-                        fetch_watchlist_overnight_entries(top_syms),
-                        fetch_robinhood_quotes_batch(top_syms),
-                        return_exceptions=True,
-                    ),
+                all_syms = [it.symbol for it in raw_items]
+                rh_map = await asyncio.wait_for(
+                    fetch_robinhood_quotes_batch(all_syms, chunk_size=100),
                     timeout=6.0,
                 )
-                apply_overnight_heatmap_overlay(
-                    raw_items,
-                    ov_res if isinstance(ov_res, dict) else {},
-                    rh_res if isinstance(rh_res, dict) else {},
-                )
+                apply_overnight_heatmap_overlay(raw_items, {}, rh_map)
             except Exception:
                 pass
         sectors = self._build_heatmap_sectors(raw_items)

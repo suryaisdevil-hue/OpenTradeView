@@ -316,7 +316,7 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
     const timer = window.setInterval(() => {
       if (isTabHidden()) return;
       void loadOverview(false);
-    }, 45_000);
+    }, 20_000);
     return () => window.clearInterval(timer);
   }, [loadOverview]);
 
