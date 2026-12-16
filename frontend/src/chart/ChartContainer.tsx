@@ -95,6 +95,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   const sessionPrimRef = useRef(new SessionHighlightPrimitive()), stylePrimRef = useRef(new ChartStylePrimitive());
   const drawingPrimRef = useRef(new DrawingPrimitive()), pinePrimRef = useRef(new PineDrawingPrimitive());
   const draftPointsRef = useRef<DrawingPoint[]>([]), measurePointsRef = useRef<DrawingPoint[]>([]), activePointersRef = useRef<Set<number>>(new Set());
+  const pointerInsideRef = useRef(false);
   const draggingRef = useRef<{ id: string; pointerId: number; anchorIndex: number | null; startPoint: DrawingPoint; origPoints: DrawingPoint[] } | null>(null);
   const freehandRef = useRef<{ pointerId: number; tool: "brush" | "highlighter"; points: DrawingPoint[]; lastX: number; lastY: number } | null>(null);
   const zoomBoxRef = useRef<{ pointerId: number; startPt: DrawingPoint; curPt: DrawingPoint } | null>(null);
@@ -204,16 +205,38 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       crosshair: { mode: CrosshairMode.Normal }, rightPriceScale: { borderColor: isDark ? "#2a2e39" : "#e0e3eb" },
       timeScale: { borderColor: isDark ? "#2a2e39" : "#e0e3eb", timeVisible: true, secondsVisible: false, tickMarkFormatter: (t: Time, tickType: number) => (typeof t === "number" ? formatAxisTickMark(t, timezone, tickType) : String(t)) },
     });
-    chartRef.current = chart; chartSyncBus.register(paneId, chart, null);
+    const resolveTargetPrice = (time: Time): number | null => {
+      if (typeof time !== "number") return null;
+      const { bars: curBars, barMap: curBarMap } = liveStateRef.current;
+      if (curBars.length === 0 || time < curBars[0].ts || time > curBars[curBars.length - 1].ts) return null;
+      const exact = curBarMap.get(time);
+      if (exact) return exact.close;
+      let lo = 0, hi = curBars.length - 1, ans = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (curBars[mid].ts <= time) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+      }
+      return ans >= 0 ? curBars[ans].close : null;
+    };
+    chartRef.current = chart; chartSyncBus.register(paneId, chart, null, resolveTargetPrice);
 
     const onCrosshairMove = (param: MouseEventParams<Time>) => {
-      const st = liveStateRef.current, targetBar = (typeof param.time === "number" ? st.barMap.get(param.time) : undefined) ?? st.bars[st.bars.length - 1];
-      if (targetBar) { setHoverBar(targetBar); if (st.isPaneActive) useAppStore.getState().setActiveHoverTs(targetBar.ts); }
-      if (st.syncOptions.crosshair) {
-        if (param.point && mainSeriesRef.current && param.time !== undefined) { const p = mainSeriesRef.current.coordinateToPrice(param.point.y); if (p !== null) chartSyncBus.broadcastCrosshair(paneId, param.time, p); }
-        else if (!param.point) chartSyncBus.broadcastCrosshair(paneId, undefined, undefined);
+      const st = liveStateRef.current;
+      const isUserPointer = Boolean(param.sourceEvent);
+      const isOnMainPane = param.paneIndex === undefined || param.paneIndex === 0;
+      const targetBar = (typeof param.time === "number" ? st.barMap.get(param.time) : undefined) ?? st.bars[st.bars.length - 1];
+      if (isUserPointer || (param.point && pointerInsideRef.current)) {
+        if (targetBar) { setHoverBar(targetBar); if (st.isPaneActive) useAppStore.getState().setActiveHoverTs(targetBar.ts); }
       }
-      if (st.isPaneActive && param.point && mainSeriesRef.current) {
+      if (st.syncOptions.crosshair && pointerInsideRef.current && isUserPointer) {
+        if (param.point && mainSeriesRef.current && param.time !== undefined) {
+          const p = isOnMainPane ? mainSeriesRef.current.coordinateToPrice(param.point.y) : (targetBar?.close ?? null);
+          if (p !== null) chartSyncBus.broadcastCrosshair(paneId, param.time, p);
+        } else if (!param.point) {
+          chartSyncBus.broadcastCrosshair(paneId, undefined, undefined);
+        }
+      }
+      if (st.isPaneActive && isOnMainPane && param.point && mainSeriesRef.current) {
         const rawT = chart.timeScale().coordinateToTime(param.point.x), rawP = mainSeriesRef.current.coordinateToPrice(param.point.y);
         if (typeof rawT === "number" && rawP !== null) {
           const snapped = snapToBar(st.bars, rawT, rawP, st.magnetMode, (p) => mainSeriesRef.current?.priceToCoordinate(p) ?? null, param.point.y);
@@ -741,6 +764,8 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   return (
     <div
       className={`relative w-full h-full overflow-hidden bg-[var(--tv-bg)] ${activeTool === "brush" || activeTool === "highlighter" || activeTool === "zoom_box" ? "touch-none" : ""} ${splitMode !== "1" && isPaneActive ? "ring-1 ring-inset ring-[var(--tv-accent)]" : ""}`}
+      onPointerEnter={() => { pointerInsideRef.current = true; }}
+      onPointerLeave={() => { pointerInsideRef.current = false; if (liveStateRef.current.syncOptions.crosshair) chartSyncBus.broadcastCrosshair(paneId, undefined, undefined); }}
       onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={(e) => finishPointer(e, true)} onPointerCancel={(e) => finishPointer(e, false)} onDoubleClick={finishPathDrawing}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setFileDropActive(true); } }} onDragLeave={() => setFileDropActive(false)}
       onDrop={(e) => { setFileDropActive(false); const f = e.dataTransfer.files?.[0]; if (f && /\.(pine|txt|pinescript)$/i.test(f.name)) { e.preventDefault(); void importPineFromFile(f); } }}
