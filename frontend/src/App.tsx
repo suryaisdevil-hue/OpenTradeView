@@ -17,6 +17,7 @@ import type { AlertToastPayload, Bar, Quote } from "./types/market";
 import { playAlertSound } from "./utils/sound";
 import { subscribeTabVisibility } from "./utils/tabVisibility";
 import { type AppRouteState, buildDocumentTitle, buildRouteUrl, parseUrlToRoute } from "./utils/urlRouter";
+import { installGenesisBridge } from "./lib/genesisBridge";
 
 const SymbolSearchModal = lazy(() => import("./components/SymbolSearchModal").then((m) => ({ default: m.SymbolSearchModal })));
 const IndicatorModal = lazy(() => import("./components/IndicatorModal").then((m) => ({ default: m.IndicatorModal })));
@@ -67,6 +68,8 @@ export default function App() {
   const isApplyingPopstateRef = useRef(false);
 
   useEffect(() => { void checkAuth(); }, [checkAuth]);
+
+  useEffect(() => installGenesisBridge(), []);
 
   useEffect(() => {
     if (!authChecked || (authRequired && !authenticated)) return;

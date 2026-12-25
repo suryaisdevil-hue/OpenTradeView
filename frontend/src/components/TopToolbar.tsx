@@ -346,28 +346,39 @@ export function TopToolbar() {
       </header>
 
       <header className="lg:hidden shrink-0 border-b border-[var(--tv-border)] bg-[var(--tv-panel)] safe-pt select-none">
-        <div className="h-11 px-2 flex items-center justify-between gap-1.5">
-          <button onClick={() => setSearchModalOpen(true)} className="flex items-center gap-1.5 min-w-0 px-2 py-1 rounded bg-[var(--tv-bg)]/80 border border-[var(--tv-border)] cursor-pointer">
-            <Search className="w-3.5 h-3.5 text-[var(--tv-accent)] shrink-0" /><span className="font-bold text-sm text-[var(--tv-text)] truncate">{symbol}</span>
-            {displayPrice !== null && <span className="font-mono text-xs text-[var(--tv-text)] shrink-0">{formatPrice(displayPrice)}</span>}
-            {pct !== null && <span className={`font-mono text-[11px] shrink-0 ${isUp ? upCls : downCls}`}>{isUp ? "+" : ""}{pct.toFixed(2)}%</span>}
+        <div className="min-h-11 px-2 py-1 flex items-center gap-1.5 overflow-hidden">
+          <button
+            onClick={() => setSearchModalOpen(true)}
+            className="shrink-0 max-w-[46%] sm:max-w-none flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--tv-bg)]/80 border border-[var(--tv-border)] cursor-pointer overflow-hidden"
+            aria-label="Search symbol"
+          >
+            <Search className="w-3.5 h-3.5 text-[var(--tv-accent)] shrink-0" />
+            <div className="min-w-0 flex flex-col items-start leading-tight sm:flex-row sm:items-center sm:gap-1.5">
+              <span className="font-bold text-xs sm:text-sm text-[var(--tv-text)] truncate max-w-full">{symbol}</span>
+              {(displayPrice !== null || pct !== null) && (
+                <div className="flex items-center gap-1 font-mono text-[10px] sm:text-xs tabular-nums whitespace-nowrap max-w-full overflow-hidden">
+                  {displayPrice !== null && <span className="text-[var(--tv-text)]">{formatPrice(displayPrice)}</span>}
+                  {pct !== null && <span className={isUp ? upCls : downCls}>{isUp ? "+" : ""}{pct.toFixed(2)}%</span>}
+                </div>
+              )}
+            </div>
           </button>
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button onClick={() => setQuantFullscreen(true)} aria-label="Quant Console" title="OKX Quant Console" className="touch-target relative w-8 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[#26a69a] cursor-pointer">
-              <Bot className="w-4 h-4" />
-              {quantRunningCount > 0 && <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-1 rounded-full bg-[#26a69a] text-white text-[9px] font-bold flex items-center justify-center">{quantRunningCount}</span>}
-            </button>
-            <button onClick={() => setMarketOverviewOpen(!marketOverviewOpen)} aria-label="Market Overview" title="Market Overview" className={`touch-target w-8 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] cursor-pointer ${marketOverviewOpen ? "text-white bg-[#0ea5e9]" : "text-[#38bdf8]"}`}><BarChart3 className="w-4 h-4" /></button>
-            <button onClick={() => { useAppStore.getState().setRightPanelTab("heatmap"); useAppStore.getState().setMobileSheet("market"); }} aria-label="Market Heatmap" title="Market Heatmap" className="touch-target w-8 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[#26a69a] cursor-pointer"><MapIcon className="w-4 h-4" /></button>
-            <button onClick={() => setIndicatorModalOpen(true)} aria-label="Indicators" title="Indicators" className="touch-target w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><Activity className="w-4 h-4 text-[var(--tv-accent)]" /></button>
-            <button onClick={() => setPineImportModalOpen(true)} aria-label="Import Pine Script" title="Import .pine" className="touch-target w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><FileCode2 className="w-4 h-4 text-[#26a69a]" /></button>
-            <button onClick={() => openAlertCreator()} aria-label="Alerts Center" title="Alerts Center" className="touch-target relative w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer">
+          <div className="flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar">
+            <button onClick={() => setIndicatorModalOpen(true)} aria-label="Indicators" title="Indicators" className="touch-target shrink-0 w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><Activity className="w-4 h-4 text-[var(--tv-accent)]" /></button>
+            <button onClick={() => openAlertCreator()} aria-label="Alerts Center" title="Alerts Center" className="touch-target shrink-0 relative w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer">
               <Bell className="w-4 h-4 text-[#f59e0b]" />
               {activeAlertsCount > 0 && <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-1 rounded-full bg-[#f59e0b] text-black text-[9px] font-bold flex items-center justify-center">{activeAlertsCount}</span>}
             </button>
-            <button onClick={() => void loadPaneData(pane.id, true)} aria-label="Refresh data" title="Refresh" className="touch-target w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer"><RefreshCw className={`w-4 h-4 ${barsLoading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
-            <button onClick={() => setMobileSettingsOpen(true)} aria-label="More chart settings" title="More settings" className="touch-target w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><SlidersHorizontal className="w-4 h-4" /></button>
+            <button onClick={() => setQuantFullscreen(true)} aria-label="Quant Console" title="OKX Quant Console" className="touch-target shrink-0 relative w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[#26a69a] cursor-pointer">
+              <Bot className="w-4 h-4" />
+              {quantRunningCount > 0 && <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-1 rounded-full bg-[#26a69a] text-white text-[9px] font-bold flex items-center justify-center">{quantRunningCount}</span>}
+            </button>
+            <button onClick={() => setMarketOverviewOpen(!marketOverviewOpen)} aria-label="Market Overview" title="Market Overview" className={`touch-target shrink-0 w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] cursor-pointer ${marketOverviewOpen ? "text-white bg-[#0ea5e9]" : "text-[#38bdf8]"}`}><BarChart3 className="w-4 h-4" /></button>
+            <button onClick={() => { useAppStore.getState().setRightPanelTab("heatmap"); useAppStore.getState().setMobileSheet("market"); }} aria-label="Market Heatmap" title="Market Heatmap" className="touch-target shrink-0 w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[#26a69a] cursor-pointer"><MapIcon className="w-4 h-4" /></button>
+            <button onClick={() => setPineImportModalOpen(true)} aria-label="Import Pine Script" title="Import .pine" className="touch-target shrink-0 w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><FileCode2 className="w-4 h-4 text-[#26a69a]" /></button>
+            <button onClick={() => void loadPaneData(pane.id, true)} aria-label="Refresh data" title="Refresh" className="touch-target shrink-0 w-9 h-9 flex items-center justify-center rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer"><RefreshCw className={`w-4 h-4 ${barsLoading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
           </div>
+          <button onClick={() => setMobileSettingsOpen(true)} aria-label="More chart settings" title="More settings" className="touch-target shrink-0 w-9 h-9 flex items-center justify-center rounded border border-[var(--tv-border)]/70 hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer"><SlidersHorizontal className="w-4 h-4" /></button>
         </div>
         <div className="h-9 px-2 border-t border-[var(--tv-border)]/70 flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
           {ALL_INTERVALS.map((it) => (
