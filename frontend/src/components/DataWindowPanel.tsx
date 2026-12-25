@@ -6,8 +6,8 @@ import { calcATR, calcBollinger, calcEMA, calcKDJ, calcMACD, calcRSI, calcSMA, c
 import { formatBarVolume, formatPrice, formatUnixTime } from "../utils/time";
 
 const SESSION_LABELS: Record<string, string> = {
-  overnight: "夜盘", pre: "盘前", regular: "常规盘", post: "盘后",
-  maintenance: "系统维护", closed: "休市", "24x7": "24x7", futures: "期货连续",
+  overnight: "Overnight", pre: "Pre-Market", regular: "Regular", post: "After-Hours",
+  maintenance: "Maintenance", closed: "Closed", "24x7": "24/7", futures: "Futures Cont.",
 };
 const MA_C = ["#f59e0b", "#38bdf8", "#a855f7", "#ef5350"];
 const EMA_C = ["#22c55e", "#f97316", "#06b6d4"];
@@ -38,7 +38,7 @@ export function DataWindowPanel() {
       else if (ind.kind === "EMA") [ind.params.p1 || 12, ind.params.p2 || 26, ind.params.p3 || 200].forEach((p, i) => rows.push({ label: `EMA(${p})`, value: formatPrice(findAtTs(calcEMA(sourceBars, p), ts)), color: EMA_C[i % 3] }));
       else if (ind.kind === "BOLL") {
         const b = calcBollinger(sourceBars, ind.params.period || 20, ind.params.mult || 2);
-        rows.push({ label: "BOLL 上轨", value: formatPrice(findAtTs(b.upper, ts)), color: "#ec4899" }, { label: "BOLL 中轨", value: formatPrice(findAtTs(b.middle, ts)), color: "#f59e0b" }, { label: "BOLL 下轨", value: formatPrice(findAtTs(b.lower, ts)), color: "#38bdf8" });
+        rows.push({ label: "BOLL Upper", value: formatPrice(findAtTs(b.upper, ts)), color: "#ec4899" }, { label: "BOLL Middle", value: formatPrice(findAtTs(b.middle, ts)), color: "#f59e0b" }, { label: "BOLL Lower", value: formatPrice(findAtTs(b.lower, ts)), color: "#38bdf8" });
       } else if (ind.kind === "VWAP") rows.push({ label: "VWAP", value: formatPrice(findAtTs(calcVWAP(sourceBars), ts)), color: "#eab308" });
       else if (ind.kind === "MACD") {
         const m = calcMACD(sourceBars, ind.params.fast || 12, ind.params.slow || 26, ind.params.signal || 9);
@@ -72,7 +72,7 @@ export function DataWindowPanel() {
     }),
   })), [mountedScripts, targetBar]);
 
-  if (!targetBar) return <div className="flex-1 flex items-center justify-center p-4 text-xs text-[var(--tv-text-muted)]">暂无 K 线数据，请等待主图加载完成</div>;
+  if (!targetBar) return <div className="flex-1 flex items-center justify-center p-4 text-xs text-[var(--tv-text-muted)]">No bar data yet. Waiting for chart to load...</div>;
 
   const diff = targetBar.close - targetBar.open, pct = targetBar.open > 0 ? (diff / targetBar.open) * 100 : 0;
   const valCls = (diff >= 0) === (colorScheme === "intl") ? "text-[#26a69a]" : "text-[#ef5350]";
@@ -85,19 +85,19 @@ export function DataWindowPanel() {
           <span className="px-1.5 py-0.5 rounded bg-[var(--tv-panel)] border border-[var(--tv-border)] text-[10px] text-[var(--tv-text-muted)]">{SESSION_LABELS[targetBar.session] || targetBar.session}</span>
         </div>
         {[
-          ["时间", formatUnixTime(targetBar.ts, timezone, true), "text-[var(--tv-text)]"],
-          ["开盘", formatPrice(targetBar.open), valCls], ["最高", formatPrice(targetBar.high), valCls],
-          ["最低", formatPrice(targetBar.low), valCls], ["收盘", formatPrice(targetBar.close), valCls],
-          ["涨跌", `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`, valCls],
-          ["成交量", formatBarVolume(targetBar), "text-[var(--tv-text)]"],
+          ["Time", formatUnixTime(targetBar.ts, timezone, true), "text-[var(--tv-text)]"],
+          ["Open", formatPrice(targetBar.open), valCls], ["High", formatPrice(targetBar.high), valCls],
+          ["Low", formatPrice(targetBar.low), valCls], ["Close", formatPrice(targetBar.close), valCls],
+          ["Change", `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`, valCls],
+          ["Volume", formatBarVolume(targetBar), "text-[var(--tv-text)]"],
         ].map(([k, v, cls]) => (
           <div key={k} className="flex items-center justify-between py-0.5"><span className="text-[var(--tv-text-muted)]">{k}</span><span className={`font-mono ${cls}`}>{v}</span></div>
         ))}
       </div>
 
       <div>
-        <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--tv-text-muted)]">技术指标 ({indicatorRows.length})</div>
-        {!indicatorRows.length ? <div className="px-2 py-2.5 text-[11px] text-[var(--tv-text-muted)] border border-dashed border-[var(--tv-border)] rounded">暂无可见内置指标数值</div> : (
+        <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--tv-text-muted)]">Indicators ({indicatorRows.length})</div>
+        {!indicatorRows.length ? <div className="px-2 py-2.5 text-[11px] text-[var(--tv-text-muted)] border border-dashed border-[var(--tv-border)] rounded">No visible built-in indicator values</div> : (
           <div className="rounded border border-[var(--tv-border)] divide-y divide-[var(--tv-border)]/40 bg-[var(--tv-bg)]/40">
             {indicatorRows.map((r) => (
               <div key={r.label} className="px-2.5 py-1 flex items-center justify-between">
@@ -111,7 +111,7 @@ export function DataWindowPanel() {
 
       {scriptGroups.length > 0 && (
         <div className="space-y-2">
-          <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--tv-text-muted)]">Pine 脚本数据列 ({scriptGroups.length})</div>
+          <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--tv-text-muted)]">Pine Script Plots ({scriptGroups.length})</div>
           {scriptGroups.map((sg) => (
             <div key={sg.id} className="rounded border border-[var(--tv-border)] bg-[var(--tv-bg)]/40">
               <div className="px-2.5 py-1 border-b border-[var(--tv-border)]/70 font-semibold text-[11px] text-[var(--tv-text)] truncate">{sg.name}</div>

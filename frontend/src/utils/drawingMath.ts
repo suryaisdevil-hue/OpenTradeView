@@ -1,28 +1,28 @@
 import type { Bar, DrawingPoint, DrawingTool, MagnetMode } from "../types/market";
 
 const TOOL_SPECS: Record<DrawingTool, [string, number]> = {
-  crosshair: ["十字光标", 0], measure: ["测量标尺", 2], zoom_box: ["框选放大", 2],
-  trend_line: ["趋势线", 2], ray: ["射线", 2], info_line: ["信息线", 2], extended_line: ["扩展线", 2],
-  horizontal_line: ["水平线", 1], horizontal_ray: ["水平射线", 1], vertical_line: ["垂直线", 1],
-  parallel_channel: ["平行通道", 3], pitchfork: ["干草叉", 3],
-  fib_retracement: ["斐波那契回撤", 2], fib_extension: ["斐波那契趋势扩展", 3], fib_channel: ["斐波那契通道", 3],
-  fib_time_zone: ["斐波那契时区", 2], fib_speed_fan: ["斐波那契速度阻力扇", 2], fib_trend_time: ["斐波那契趋势时间", 3],
-  fib_circles: ["斐波那契圈", 2], fib_spiral: ["斐波那契螺旋", 2], fib_speed_arcs: ["斐波那契速度阻力弧", 2],
-  fib_wedge: ["斐波那契楔形", 3], pitchfan: ["倾斜扇形", 3],
-  gann_box: ["江恩箱", 2], gann_square_fixed: ["固定江恩正方", 2], gann_square: ["江恩正方", 2], gann_fan: ["江恩扇", 2],
-  brush: ["画笔", -2], highlighter: ["荧光笔", -2], rectangle: ["矩形", 2], ellipse: ["圆与椭圆", 2], triangle: ["三角形", 3],
-  path: ["折线路径", -1], arrow_line: ["箭头线", 2], arrow_up: ["向上箭头", 1], arrow_down: ["向下箭头", 1],
-  text_note: ["文字标注", 1], price_label: ["价格标签", 1], callout: ["气泡标注", 2],
-  long_position: ["多头头寸", 1], short_position: ["空头头寸", 1],
-  price_range: ["价格范围", 2], date_range: ["日期范围", 2], date_price_range: ["日期和价格范围", 2],
-  frvp: ["固定范围成交量分布图", 2], anchored_vwap: ["锚定VWAP", 1], anchored_vp: ["锚定成交量分布图", 1],
-  forecast: ["仓位预测", 2], bars_pattern: ["K线形态", 2], ghost_feed: ["模拟K线", 2], projection: ["扇形", 3],
-  elliott_wave: ["艾略特脉冲波 (1·2·3·4·5)", 6], elliott_correction: ["艾略特修正浪 (A·B·C)", 4],
-  elliott_triangle: ["艾略特三角波 (A·B·C·D·E)", 6], elliott_double_combo: ["艾略特双重组合浪 (W·X·Y)", 4],
-  elliott_triple_combo: ["艾略特三重组合浪 (W·X·Y·X·Z)", 6],
-  harmonic_xabcd: ["XABCD形态", 5], cypher_pattern: ["赛福形态", 5], head_shoulders: ["头肩形态", 7],
-  abcd_pattern: ["ABCD形态", 4], triangle_pattern: ["三角形态", 4], three_drives: ["三驱形态", 7],
-  cyclic_lines: ["循环线", 2], time_cycles: ["时间循环", 2], sine_line: ["正弦线", 2],
+  crosshair: ["Crosshair", 0], measure: ["Measure", 2], zoom_box: ["Zoom Box", 2],
+  trend_line: ["Trend Line", 2], ray: ["Ray", 2], info_line: ["Info Line", 2], extended_line: ["Extended Line", 2],
+  horizontal_line: ["Horizontal Line", 1], horizontal_ray: ["Horizontal Ray", 1], vertical_line: ["Vertical Line", 1],
+  parallel_channel: ["Parallel Channel", 3], pitchfork: ["Pitchfork", 3],
+  fib_retracement: ["Fib Retracement", 2], fib_extension: ["Trend-Based Fib Extension", 3], fib_channel: ["Fib Channel", 3],
+  fib_time_zone: ["Fib Time Zone", 2], fib_speed_fan: ["Fib Speed Resistance Fan", 2], fib_trend_time: ["Trend-Based Fib Time", 3],
+  fib_circles: ["Fib Circles", 2], fib_spiral: ["Fib Spiral", 2], fib_speed_arcs: ["Fib Speed Resistance Arcs", 2],
+  fib_wedge: ["Fib Wedge", 3], pitchfan: ["Pitchfan", 3],
+  gann_box: ["Gann Box", 2], gann_square_fixed: ["Gann Square Fixed", 2], gann_square: ["Gann Square", 2], gann_fan: ["Gann Fan", 2],
+  brush: ["Brush", -2], highlighter: ["Highlighter", -2], rectangle: ["Rectangle", 2], ellipse: ["Ellipse", 2], triangle: ["Triangle", 3],
+  path: ["Path", -1], arrow_line: ["Arrow", 2], arrow_up: ["Arrow Up", 1], arrow_down: ["Arrow Down", 1],
+  text_note: ["Text", 1], price_label: ["Price Label", 1], callout: ["Callout", 2],
+  long_position: ["Long Position", 1], short_position: ["Short Position", 1],
+  price_range: ["Price Range", 2], date_range: ["Date Range", 2], date_price_range: ["Date & Price Range", 2],
+  frvp: ["Fixed Range Volume Profile", 2], anchored_vwap: ["Anchored VWAP", 1], anchored_vp: ["Anchored Volume Profile", 1],
+  forecast: ["Forecast", 2], bars_pattern: ["Bars Pattern", 2], ghost_feed: ["Ghost Feed", 2], projection: ["Projection", 3],
+  elliott_wave: ["Elliott Impulse Wave (1·2·3·4·5)", 6], elliott_correction: ["Elliott Correction Wave (A·B·C)", 4],
+  elliott_triangle: ["Elliott Triangle Wave (A·B·C·D·E)", 6], elliott_double_combo: ["Elliott Double Combo (W·X·Y)", 4],
+  elliott_triple_combo: ["Elliott Triple Combo (W·X·Y·X·Z)", 6],
+  harmonic_xabcd: ["XABCD Pattern", 5], cypher_pattern: ["Cypher Pattern", 5], head_shoulders: ["Head & Shoulders", 7],
+  abcd_pattern: ["ABCD Pattern", 4], triangle_pattern: ["Triangle Pattern", 4], three_drives: ["Three Drives Pattern", 7],
+  cyclic_lines: ["Cyclic Lines", 2], time_cycles: ["Time Cycles", 2], sine_line: ["Sine Line", 2],
 };
 
 export const DRAWING_TOOL_LABELS = Object.fromEntries(
@@ -134,10 +134,10 @@ export function computeHarmonicRatios(points: DrawingPoint[]): HarmonicRatios | 
   const xa = Math.abs(a.price - x.price), ab = Math.abs(b.price - a.price), bc = Math.abs(c.price - b.price), cd = Math.abs(d.price - c.price), ad = Math.abs(d.price - a.price);
   const abXa = xa > 0 ? ab / xa : 0, bcAb = ab > 0 ? bc / ab : 0, cdBc = bc > 0 ? cd / bc : 0, adXa = xa > 0 ? ad / xa : 0;
   let patternName = "XABCD";
-  if (Math.abs(abXa - 0.618) <= 0.08 && Math.abs(adXa - 0.786) <= 0.08) patternName = "Gartley 加特利";
-  else if (abXa >= 0.35 && abXa <= 0.55 && Math.abs(adXa - 0.886) <= 0.07) patternName = "Bat 蝙蝠";
-  else if (Math.abs(abXa - 0.786) <= 0.08 && adXa >= 1.2 && adXa <= 1.68) patternName = "Butterfly 蝴蝶";
-  else if (abXa >= 0.38 && abXa <= 0.65 && Math.abs(adXa - 1.618) <= 0.15) patternName = "Crab 螃蟹";
+  if (Math.abs(abXa - 0.618) <= 0.08 && Math.abs(adXa - 0.786) <= 0.08) patternName = "Gartley";
+  else if (abXa >= 0.35 && abXa <= 0.55 && Math.abs(adXa - 0.886) <= 0.07) patternName = "Bat";
+  else if (Math.abs(abXa - 0.786) <= 0.08 && adXa >= 1.2 && adXa <= 1.68) patternName = "Butterfly";
+  else if (abXa >= 0.38 && abXa <= 0.65 && Math.abs(adXa - 1.618) <= 0.15) patternName = "Crab";
   return { abXa, bcAb, cdBc, adXa, patternName };
 }
 
@@ -148,9 +148,9 @@ export function computeMeasureMetrics(bars: Bar[], p1: DrawingPoint, p2: Drawing
   const barCount = bars.filter((b) => b.ts >= s && b.ts <= e).length;
   const sec = Math.abs(p2.time - p1.time);
   const durationLabel = sec >= 86400
-    ? `${Math.floor(sec / 86400)}天${Math.floor((sec % 86400) / 3600) ? `${Math.floor((sec % 86400) / 3600)}时` : ""}`
-    : sec >= 3600 ? (Math.floor((sec % 3600) / 60) ? `${Math.floor(sec / 3600)}时${Math.floor((sec % 3600) / 60)}分` : `${Math.floor(sec / 3600)}小时`)
-    : sec >= 60 ? `${Math.floor(sec / 60)}分钟` : `${sec}秒`;
+    ? `${Math.floor(sec / 86400)}d${Math.floor((sec % 86400) / 3600) ? ` ${Math.floor((sec % 86400) / 3600)}h` : ""}`
+    : sec >= 3600 ? (Math.floor((sec % 3600) / 60) ? `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m` : `${Math.floor(sec / 3600)}h`)
+    : sec >= 60 ? `${Math.floor(sec / 60)}m` : `${sec}s`;
   return { priceDiff, pctChange, barCount, durationLabel };
 }
 

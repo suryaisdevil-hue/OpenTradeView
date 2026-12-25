@@ -116,7 +116,7 @@ const IndexCandleCard = memo(function IndexCandleCard({ card, colorScheme, onSel
         }
       }}
       data-testid={`overview-index-${card.symbol}`}
-      title={`点击切换主图查看 ${card.name} (${targetSymbol})`}
+      title={`Click to open ${card.name} (${targetSymbol}) on main chart`}
       className="rounded-md border border-[#242b3b] bg-[#161b26] hover:border-[#3c4a66] transition px-2.5 py-2 cursor-pointer flex flex-col justify-between select-none"
     >
       <div className="flex items-baseline justify-between gap-1.5 mb-1 min-w-0">
@@ -361,13 +361,13 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
   return (
     <section
       data-testid="market-overview-panel"
-      aria-label="美股大盘全景看板"
+      aria-label="US Market Overview"
       className="shrink-0 border-b border-[var(--tv-border)] bg-[#11151f] text-[var(--tv-text)] px-2.5 py-1.5 space-y-1.5"
     >
       <div className="flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 min-w-0">
           <Activity className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
-          <span className="font-bold text-[#f1f5f9]">美股大盘全景 (Market Overview)</span>
+          <span className="font-bold text-[#f1f5f9]">Market Overview</span>
           {macroShield && (
             <button
               type="button"
@@ -383,18 +383,18 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
               title={macroShield.summary}
             >
               {macroShield.regime === "DEFENSIVE" ? <ShieldAlert className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
-              <span>宏观护盾: {macroShield.label} ({macroShield.score.toFixed(0)}分 · 仓位{macroShield.size_multiplier}x)</span>
+              <span>Macro Shield: {macroShield.label} ({macroShield.score.toFixed(0)} pts · Size {macroShield.size_multiplier}x)</span>
               {shieldExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </button>
           )}
           {overview && (
             <span className="hidden sm:inline text-[10px] font-mono text-[#7c879b]">
-              {overview.session_label ? `${overview.session_label} · ` : ""}全美 {overview.breadth.advancing.total.toLocaleString()} 只股票样本 · 更新 {formatEtTime(overview.updated_at)} ET
+              {overview.session_label ? `${overview.session_label} · ` : ""}{overview.breadth.advancing.total.toLocaleString()} US stocks · Updated {formatEtTime(overview.updated_at)} ET
             </span>
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="flex rounded border border-[var(--tv-border)] bg-[#181d29] overflow-hidden text-[10px]" title="自动：按美东时段自动切换盘中 RTH 与盘外/夜盘期货 ETH；也可手动锁定">
+          <div className="flex rounded border border-[var(--tv-border)] bg-[#181d29] overflow-hidden text-[10px]" title="Auto: switches between RTH and extended/overnight futures ETH based on ET market hours; or lock manually">
             {(["auto", "eth", "rth"] as const satisfies readonly MarketSessionPreference[]).map((m) => (
               <button
                 key={m}
@@ -403,7 +403,7 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
                 onClick={() => setMarketSessionPreference(m)}
                 className={`px-1.5 py-0.5 cursor-pointer ${marketSessionPreference === m ? "bg-[var(--tv-accent)] text-white font-semibold" : "text-[#9ca3af] hover:text-white"}`}
               >
-                {m === "auto" ? "自动" : m.toUpperCase()}
+                {m === "auto" ? "Auto" : m.toUpperCase()}
               </button>
             ))}
           </div>
@@ -412,17 +412,17 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
               type="button"
               onClick={() => setHeatmapFullscreen(true)}
               className="flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--tv-border)] bg-[#181d29] hover:border-[var(--tv-accent)] text-[11px] text-[#26a69a] cursor-pointer"
-              title="打开 Finviz 同款全市场 S&P 500 大盘云图"
+              title="Open full-market S&P 500 heatmap"
             >
-              <MapIcon className="w-3 h-3" /><span>大盘云图</span>
+              <MapIcon className="w-3 h-3" /><span>Heatmap</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void loadOverview(true)}
             className="p-1 rounded border border-[var(--tv-border)] bg-[#181d29] hover:bg-[#22293a] text-[#9ca3af] hover:text-white cursor-pointer"
-            title="强制刷新大盘指数与宽度数据"
-            aria-label="刷新大盘全景"
+            title="Force refresh index and market breadth data"
+            aria-label="Refresh Market Overview"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} />
           </button>
@@ -430,8 +430,8 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
             type="button"
             onClick={() => setMarketOverviewOpen(false)}
             className="p-1 rounded border border-[var(--tv-border)] bg-[#181d29] hover:bg-[#22293a] text-[#9ca3af] hover:text-white cursor-pointer"
-            title="收起大盘全景"
-            aria-label="收起大盘全景"
+            title="Collapse Market Overview"
+            aria-label="Collapse Market Overview"
           >
             <X className="w-3 h-3" />
           </button>
@@ -440,7 +440,7 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
 
       {!overview && loading ? (
         <div className="h-[196px] flex items-center justify-center text-xs text-[#7c879b]">
-          正在并发拉取四大指数日内 K 线与全美股市场宽度统计...
+          Loading intraday index candles and US market breadth...
         </div>
       ) : (
         <>
@@ -453,16 +453,16 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
           {breadth && (
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
               <BreadthBarCard
-                title="涨跌家数"
-                leftLabel="上涨"
-                rightLabel="下跌"
+                title="Adv / Dec"
+                leftLabel="Advancing"
+                rightLabel="Declining"
                 pair={breadth.advancing}
                 colorScheme={colorScheme}
               />
               <BreadthBarCard
-                title="52周高·低"
-                leftLabel="新高"
-                rightLabel="新低"
+                title="52W High / Low"
+                leftLabel="New High"
+                rightLabel="New Low"
                 pair={breadth.new_high_low}
                 colorScheme={colorScheme}
               />
@@ -533,11 +533,11 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
 
           {positioning && (
             <div data-testid="market-positioning-strip" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-[#242b3b] bg-[#161b26] px-2.5 py-1.5 text-[10px] font-mono text-[#94a3b8]">
-              <span className="text-[#cbd5e1] font-semibold">空头拥挤度 &amp; CFTC 仓位:</span>
+              <span className="text-[#cbd5e1] font-semibold">Short Crowding &amp; CFTC Positioning:</span>
               {positioning.short_crowding.map((sc) => (
                 <span key={sc.symbol} className="flex items-center gap-1">
                   <span className="text-white font-semibold">{sc.symbol}</span>
-                  <span>FINRA 5日做空比:</span>
+                  <span>FINRA 5D Short Vol:</span>
                   <span className="text-[#38bdf8]">{sc.short_vol_ratio_5d !== null ? `${sc.short_vol_ratio_5d.toFixed(1)}%` : "--"}</span>
                   <span>· P/C OI:</span>
                   <span className="text-[#f59e0b]">{sc.put_call_oi_ratio !== null ? sc.put_call_oi_ratio.toFixed(2) : "--"}</span>
@@ -546,11 +546,11 @@ export function MarketOverviewPanel({ embeddedInHeatmap = false }: { embeddedInH
               {positioning.cftc.map((cf) => (
                 <span key={cf.contract} className="flex items-center gap-1">
                   <span className="text-white font-semibold">CFTC {cf.contract}</span>
-                  <span>杠杆净头寸52W分位:</span>
+                  <span>Lev Net 52W %ile:</span>
                   <span className={cf.lev_pct_52w !== null && cf.lev_pct_52w < 30 ? "text-[#ef4444]" : "text-[#22c55e]"}>
                     {cf.lev_pct_52w !== null ? `${cf.lev_pct_52w.toFixed(0)}%` : "--"}
                   </span>
-                  <span>· 资管:</span>
+                  <span>· Asset Mgr:</span>
                   <span className="text-[#cbd5e1]">{cf.am_pct_52w !== null ? `${cf.am_pct_52w.toFixed(0)}%` : "--"}</span>
                 </span>
               ))}

@@ -30,11 +30,11 @@ describe("drawingMath algorithms", () => {
     const strongPt = snapToBar(bars, 1310, 109.6, "strong");
     expect(strongPt).toEqual({ time: 1300, price: 110 });
 
-    // weak 模式下超出像素阈值时不吸附
+    // weak mode does not snap beyond pixel threshold
     const noSnap = snapToBar(bars, 1310, 109.6, "weak", (p) => 200 - p, 40, 10);
     expect(noSnap).toEqual({ time: 1310, price: 109.6 });
 
-    // weak 模式下在像素阈值内时吸附
+    // weak mode snaps within pixel threshold
     const yesSnap = snapToBar(bars, 1310, 109.6, "weak", (p) => 200 - p, 200 - 109.6, 10);
     expect(yesSnap).toEqual({ time: 1300, price: 110 });
   });
@@ -91,7 +91,7 @@ describe("drawingMath algorithms", () => {
     expect(meas.priceDiff).toBeCloseTo(10, 4);
     expect(meas.pctChange).toBeCloseTo(10, 4);
     expect(meas.barCount).toBe(4);
-    expect(meas.durationLabel).toBe("15分钟");
+    expect(meas.durationLabel).toBe("15m");
   });
 
   it("M7: supports all 65 drawing labels, Fib time/spiral, ABCD ratios and InfoLine metrics", () => {

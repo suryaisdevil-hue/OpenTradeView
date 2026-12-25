@@ -7,8 +7,8 @@ import type { SearchResult } from "../types/market";
 import { isImeConfirmEvent, pickSearchEnterSymbol } from "../utils/symbolSearch";
 
 const MARKET_FILTERS = [
-  { id: "all", label: "全部" }, { id: "us_equity", label: "美股 / ETF" },
-  { id: "futures", label: "期货 / 贵金属" }, { id: "forex", label: "外汇" }, { id: "crypto", label: "加密货币" },
+  { id: "all", label: "All" }, { id: "us_equity", label: "US Stocks / ETF" },
+  { id: "futures", label: "Futures / Metals" }, { id: "forex", label: "Forex" }, { id: "crypto", label: "Crypto" },
 ];
 
 export function SymbolSearchModal() {
@@ -105,10 +105,10 @@ export function SymbolSearchModal() {
                 void handleEnter();
               }
             }}
-            placeholder="输入美股、期货(GC=F)、外汇(EURUSD=X)或欧易现货/永续(BTC-USDT, BTC-USDT-SWAP)..."
+            placeholder="Search US stocks, futures (GC=F), forex (EURUSD=X), or OKX spot/perp (BTC-USDT, BTC-USDT-SWAP)..."
             className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-[var(--tv-text)] outline-none placeholder:text-[var(--tv-text-muted)]"
           />
-          <button onClick={() => setSearchModalOpen(false)} aria-label="关闭搜索" className="p-1.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer shrink-0"><X className="w-4 h-4" /></button>
+          <button onClick={() => setSearchModalOpen(false)} aria-label="Close search" className="p-1.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer shrink-0"><X className="w-4 h-4" /></button>
         </div>
         <div className="flex items-center gap-1 px-3 py-1.5 border-b border-[var(--tv-border)] text-xs overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
           {MARKET_FILTERS.map((f) => (
@@ -116,16 +116,16 @@ export function SymbolSearchModal() {
           ))}
         </div>
         <div className="flex-1 min-h-0 max-h-[60dvh] sm:max-h-80 overflow-y-auto divide-y divide-[var(--tv-border)]/40">
-          {loading && <div className="p-4 text-xs text-center text-[var(--tv-text-muted)]">正在检索 Yahoo / OKX 行情库...</div>}
-          {!loading && !filtered.length && <div className="p-6 text-xs text-center text-[var(--tv-text-muted)]">未找到匹配标的</div>}
+          {loading && <div className="p-4 text-xs text-center text-[var(--tv-text-muted)]">Searching Yahoo / OKX market data...</div>}
+          {!loading && !filtered.length && <div className="p-6 text-xs text-center text-[var(--tv-text-muted)]">No matching symbols found</div>}
           {filtered.map((item) => (
             <div key={item.symbol} onClick={() => { setSymbol(item.symbol); setSearchModalOpen(false); }} className="px-3 py-2 flex items-center justify-between hover:bg-[var(--tv-panel-hover)] cursor-pointer">
               <div className="min-w-0"><div className="text-xs font-semibold text-[var(--tv-text)]">{item.symbol}</div><div className="text-[11px] text-[var(--tv-text-muted)] truncate">{item.name}</div></div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--tv-bg)] text-[var(--tv-text-muted)] border border-[var(--tv-border)]">
-                  {item.exchange === "OKX" ? (item.quote_type === "SWAP" ? "OKX 永续" : "OKX 现货") : (item.exchange || item.quote_type || item.market_type)}
+                  {item.exchange === "OKX" ? (item.quote_type === "SWAP" ? "OKX Perp" : "OKX Spot") : (item.exchange || item.quote_type || item.market_type)}
                 </span>
-                <button onClick={(e) => { e.stopPropagation(); void addToWatchlist(item.symbol, item.name); }} className="p-1 rounded hover:bg-[var(--tv-accent)] hover:text-white text-[var(--tv-text-muted)] cursor-pointer" title="加入右侧自选列表"><Plus className="w-3.5 h-3.5" /></button>
+                <button onClick={(e) => { e.stopPropagation(); void addToWatchlist(item.symbol, item.name); }} className="p-1 rounded hover:bg-[var(--tv-accent)] hover:text-white text-[var(--tv-text-muted)] cursor-pointer" title="Add to Watchlist"><Plus className="w-3.5 h-3.5" /></button>
               </div>
             </div>
           ))}

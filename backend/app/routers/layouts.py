@@ -1,4 +1,4 @@
-"""多图分屏与界面布局持久化路由。"""
+"""Multi-chart layout persistence routes."""
 
 import time
 
@@ -26,7 +26,7 @@ def get_layout(request: Request, layout_id: str):
     with get_db(request.app.state.db_path) as conn:
         row = conn.execute("SELECT id, name, config_json, updated_at FROM layouts WHERE id = ?", (layout_id,)).fetchone()
     if row is None:
-        raise HTTPException(status_code=404, detail=f"布局 {layout_id} 不存在")
+        raise HTTPException(status_code=404, detail=f"Layout {layout_id} not found")
     return _row_to_layout(row)
 
 
@@ -34,7 +34,7 @@ def get_layout(request: Request, layout_id: str):
 def save_layout(request: Request, layout_id: str, payload: LayoutSaveRequest):
     clean_id = layout_id.strip()
     if not clean_id:
-        raise HTTPException(status_code=400, detail="布局 ID 不能为空")
+        raise HTTPException(status_code=400, detail="Layout ID cannot be empty")
     name, now_ts = payload.name.strip(), int(time.time())
     with get_db(request.app.state.db_path, write=True) as conn:
         conn.execute(
@@ -50,9 +50,9 @@ def save_layout(request: Request, layout_id: str, payload: LayoutSaveRequest):
 @router.delete("/{layout_id}")
 def delete_layout(request: Request, layout_id: str):
     if layout_id == "default":
-        raise HTTPException(status_code=400, detail="默认布局不可删除")
+        raise HTTPException(status_code=400, detail="Default layout cannot be deleted")
     with get_db(request.app.state.db_path, write=True) as conn:
         cur = conn.execute("DELETE FROM layouts WHERE id = ?", (layout_id,))
     if cur.rowcount == 0:
-        raise HTTPException(status_code=404, detail=f"布局 {layout_id} 不存在")
+        raise HTTPException(status_code=404, detail=f"Layout {layout_id} not found")
     return {"deleted": layout_id}

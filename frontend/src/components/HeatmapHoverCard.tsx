@@ -99,7 +99,7 @@ export function HeatmapHoverCard({
 
   const estHeight = Math.min(containerSize.height - 16, 132 + peerList.length * 24 + 26);
 
-  // 智能左右/上下避让定位，防止遮挡悬停色块或溢出容器边界
+  // Smart left/right and vertical avoidance positioning to prevent covering the hovered tile or overflowing the container
   const { left, top } = useMemo(() => {
     const gap = 12;
     const centerX = tileRect.x + tileRect.width / 2;
@@ -151,7 +151,7 @@ export function HeatmapHoverCard({
             <span className="text-[11px] text-[#9ca3af] truncate">{item.name}</span>
           </div>
           <div className="text-[10px] text-[#8b95a7] font-mono mt-0.5">
-            市值 {formatCapShort(item.market_cap)} · 成交额 ${formatVolume(item.dollar_volume)}
+            MCap {formatCapShort(item.market_cap)} · Vol ${formatVolume(item.dollar_volume)}
           </div>
         </div>
         <MiniSparkline
@@ -203,7 +203,7 @@ export function HeatmapHoverCard({
       </div>
 
       <div className="px-3 py-1 bg-[#141822] border-t border-[#262d3d] flex items-center justify-between text-[10px] text-[#7c879b]">
-        <span>{sparkLoading ? "正在同步同行业迷你走势..." : "已高亮同细分行业 · 点击色块切入主图"}</span>
+        <span>{sparkLoading ? "Syncing peer sparklines..." : "Industry peers highlighted · Click tile to open chart"}</span>
         <span className="font-mono uppercase">{perfPeriod}</span>
       </div>
     </div>

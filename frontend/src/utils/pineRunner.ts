@@ -33,9 +33,9 @@ function clearWorkerIdleTimer() {
 }
 
 /**
- * 主动销毁 PineTS Web Worker 并释放其占用的 V8 堆内存；挂起的任务会安全拒绝。
+ * Terminates the PineTS Web Worker and frees its V8 heap memory; pending jobs are safely rejected.
  */
-export function terminatePineWorker(reason = "Pine Worker 已休眠释放"): void {
+export function terminatePineWorker(reason = "Pine Worker released while idle"): void {
   clearWorkerIdleTimer();
   for (const [, j] of pendingRuns) j.reject(new Error(reason));
   pendingRuns.clear();
@@ -88,11 +88,11 @@ function getPineWorker(): Worker | null {
       pendingRuns.delete(msg.id);
       workerRunCount += 1;
       if (msg.type === "done") job.resolve(msg.result);
-      else job.reject(new Error(msg.error || "Pine Worker 执行失败"));
+      else job.reject(new Error(msg.error || "Pine Worker execution failed"));
       scheduleWorkerIdleCleanup();
     };
     w.onerror = () => {
-      terminatePineWorker("Pine Worker 异常中止");
+      terminatePineWorker("Pine Worker crashed unexpectedly");
     };
     workerInst = w;
     return w;
@@ -102,7 +102,7 @@ function getPineWorker(): Worker | null {
 }
 
 /**
- * 浏览器环境自动在 Web Worker 中异步执行 PineTS（零主线程 UI 阻塞），Node/Vitest 无 Worker 时回退主线程。
+ * Runs PineTS asynchronously inside a Web Worker in browsers (non-blocking UI), falling back to main thread in Node/Vitest.
  */
 export async function runPineScript(
   code: string,

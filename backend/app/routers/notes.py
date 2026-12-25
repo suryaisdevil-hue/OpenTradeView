@@ -1,4 +1,4 @@
-"""标的复盘交易笔记 CRUD 路由。"""
+"""Symbol trade journal notes CRUD routes."""
 
 import time
 import uuid
@@ -10,7 +10,7 @@ from app.db import get_db
 from app.models import SymbolNoteCreateRequest, SymbolNoteModel, SymbolNoteUpdateRequest
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
-_REPO = SqliteTableRepo("symbol_notes", not_found_msg="笔记不存在")
+_REPO = SqliteTableRepo("symbol_notes", not_found_msg="Note not found")
 
 
 def _row_to_note(r) -> SymbolNoteModel:
@@ -40,7 +40,7 @@ def list_notes(request: Request, symbol: str | None = Query(default=None), q: st
 @router.post("", response_model=SymbolNoteModel)
 def create_note(request: Request, payload: SymbolNoteCreateRequest):
     nid, now_ts, sym = f"note-{uuid.uuid4().hex[:10]}", int(time.time()), payload.symbol.strip().upper()
-    title = payload.title.strip() or f"{sym} 复盘记录"
+    title = payload.title.strip() or f"{sym} Trade Note"
     with get_db(request.app.state.db_path, write=True) as conn:
         conn.execute(
             "INSERT INTO symbol_notes (id, symbol, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -55,10 +55,10 @@ def update_note(request: Request, note_id: str, payload: SymbolNoteUpdateRequest
     with get_db(request.app.state.db_path, write=True) as conn:
         row = conn.execute("SELECT * FROM symbol_notes WHERE id = ?", (note_id,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail="笔记不存在")
+            raise HTTPException(status_code=404, detail="Note not found")
         new_title = payload.title.strip() if payload.title is not None else str(row["title"])
         if not new_title:
-            raise HTTPException(status_code=400, detail="笔记标题不能为空")
+            raise HTTPException(status_code=400, detail="Note title cannot be empty")
         new_content = payload.content if payload.content is not None else str(row["content"])
         conn.execute(
             "UPDATE symbol_notes SET title = ?, content = ?, updated_at = ? WHERE id = ?",

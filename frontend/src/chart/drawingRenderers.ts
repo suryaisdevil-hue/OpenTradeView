@@ -118,7 +118,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
         if (item.tool_type === "arrow_line") drawArrowHead(ctx, p0.x, p0.y, p1.x, p1.y, color);
         if (item.tool_type === "info_line" && item.points.length >= 2) {
           const m = computeInfoLineMetrics(bars, item.points[0], item.points[1], p1.x - p0.x, p1.y - p0.y), sgn = m.priceDiff >= 0 ? "+" : "";
-          drawBadge(ctx, (p0.x + p1.x) / 2 + 8, (p0.y + p1.y) / 2 - 12, `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%) | ${m.barCount}根 ${m.durationLabel} | ${m.angleDeg.toFixed(1)}°`, color);
+          drawBadge(ctx, (p0.x + p1.x) / 2 + 8, (p0.y + p1.y) / 2 - 12, `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%) | ${m.barCount} bars ${m.durationLabel} | ${m.angleDeg.toFixed(1)}°`, color);
         }
       }
       break;
@@ -149,15 +149,15 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
       if (p1) {
         const x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y), w = Math.max(item.tool_type === "rectangle" ? 0 : 4, Math.abs(p1.x - p0.x)), h = Math.max(item.tool_type === "rectangle" ? 0 : 4, Math.abs(p1.y - p0.y));
         if (item.tool_type === "rectangle") { ctx.fillStyle = withAlpha(color, 0.14); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); }
-        else if (item.tool_type === "zoom_box") { ctx.fillStyle = "rgba(41, 98, 255, 0.18)"; ctx.fillRect(x, y, w, h); ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(x, y, w, h); drawBadge(ctx, x + 6, y + 12, "松开放大此区域", "#2962ff"); }
+        else if (item.tool_type === "zoom_box") { ctx.fillStyle = "rgba(41, 98, 255, 0.18)"; ctx.fillRect(x, y, w, h); ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(x, y, w, h); drawBadge(ctx, x + 6, y + 12, "Release to zoom", "#2962ff"); }
         else if (item.points.length >= 2) {
           const m = computeMeasureMetrics(bars, item.points[0], item.points[1]), isUp = m.priceDiff >= 0, col = item.tool_type === "date_range" ? "#3b82f6" : isUp ? "#26a69a" : "#ef5350", sgn = isUp ? "+" : "";
           ctx.fillStyle = item.tool_type === "measure" ? (isUp ? "rgba(38,166,154,0.22)" : "rgba(239,83,80,0.22)") : withAlpha(col, 0.16);
           ctx.fillRect(x, y, w, h); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
           const txt = item.tool_type === "price_range" ? `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%)`
-            : item.tool_type === "date_range" ? `${m.barCount} 根 K 线 · ${m.durationLabel}`
-            : item.tool_type === "measure" ? `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%) | ${m.barCount}根 | ${m.durationLabel}`
-            : `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%) · ${m.barCount}根 · ${m.durationLabel}`;
+            : item.tool_type === "date_range" ? `${m.barCount} bars · ${m.durationLabel}`
+            : item.tool_type === "measure" ? `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%) | ${m.barCount} bars | ${m.durationLabel}`
+            : `${sgn}${formatPrice(m.priceDiff)} (${sgn}${m.pctChange.toFixed(2)}%) · ${m.barCount} bars · ${m.durationLabel}`;
           drawBadge(ctx, x + 6, y + h / 2, txt, col);
         }
       }
@@ -288,7 +288,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
           ctx.strokeStyle = withAlpha("#f59e0b", 0.75); ctx.setLineDash([]); strokeLine(ctx, x, y, x + w, y + h); strokeLine(ctx, x, y + h, x + w, y);
           ctx.strokeStyle = withAlpha("#26a69a", 0.65); ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.stroke();
           const pMax = series.coordinateToPrice(y);
-          if (pMax !== null && series.coordinateToPrice(y + h) !== null) drawBadge(ctx, x + 4, y + 10, `${item.tool_type === "gann_square_fixed" ? "固定" : ""}江恩正方 ${formatPrice(pMax)}`, color);
+          if (pMax !== null && series.coordinateToPrice(y + h) !== null) drawBadge(ctx, x + 4, y + 10, `${item.tool_type === "gann_square_fixed" ? "Fixed " : ""}Gann Square ${formatPrice(pMax)}`, color);
         }
       }
       break;
@@ -313,9 +313,9 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
         ctx.strokeStyle = "#ef5350"; ctx.strokeRect(left, Math.min(p0.y, p2.y), boxW, Math.abs(p2.y - p0.y));
         ctx.strokeStyle = "#d1d4dc"; ctx.lineWidth = 1.5; strokeLine(ctx, left, p0.y, left + boxW, p0.y);
         const m = computePositionMetrics(item.tool_type, item.points[0].price, item.points[1].price, item.points[2].price);
-        drawBadge(ctx, left + 6, p1.y, `止盈 ${formatPrice(item.points[1].price)} (${m.rewardPct >= 0 ? "+" : ""}${m.rewardPct.toFixed(2)}%)`, "#26a69a");
-        drawBadge(ctx, left + 6, p0.y, `盈亏比 1:${m.riskRewardRatio.toFixed(2)}`, "#1e222d");
-        drawBadge(ctx, left + 6, p2.y, `止损 ${formatPrice(item.points[2].price)} (-${Math.abs(m.riskPct).toFixed(2)}%)`, "#ef5350");
+        drawBadge(ctx, left + 6, p1.y, `TP ${formatPrice(item.points[1].price)} (${m.rewardPct >= 0 ? "+" : ""}${m.rewardPct.toFixed(2)}%)`, "#26a69a");
+        drawBadge(ctx, left + 6, p0.y, `R:R 1:${m.riskRewardRatio.toFixed(2)}`, "#1e222d");
+        drawBadge(ctx, left + 6, p2.y, `SL ${formatPrice(item.points[2].price)} (-${Math.abs(m.riskPct).toFixed(2)}%)`, "#ef5350");
       }
       break;
     case "frvp":
@@ -326,7 +326,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
       const xR = Math.max(p0.x + 140, timeToX(chart.timeScale(), lastT, width));
       ctx.save(); ctx.strokeStyle = "#f59e0b"; ctx.setLineDash([4, 3]); strokeLine(ctx, p0.x, 0, p0.x, height); ctx.restore();
       drawVolumeProfileOverlay(ctx, series, bars, item.points[0].time, Math.max(item.points[0].time, lastT), p0.x, xR, Math.max(40, p0.y - 90), Math.min(height - 40, p0.y + 90), color);
-      drawBadge(ctx, p0.x + 6, 18, "锚定VP", "#d97706");
+      drawBadge(ctx, p0.x + 6, 18, "Anchored VP", "#d97706");
       break;
     }
     case "forecast":
@@ -336,7 +336,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
         ctx.fillStyle = withAlpha(fc, 0.16); ctx.fillRect(x, y, w, h);
         ctx.strokeStyle = fc; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); strokeLine(ctx, p0.x, p0.y, p1.x, p1.y); ctx.setLineDash([]);
         ctx.strokeRect(x, y, w, h);
-        drawBadge(ctx, p1.x + 6, p1.y, `目标 ${formatPrice(item.points[1].price)} (${sgn}${m.pctChange.toFixed(2)}% · ${m.durationLabel})`, fc);
+        drawBadge(ctx, p1.x + 6, p1.y, `Target ${formatPrice(item.points[1].price)} (${sgn}${m.pctChange.toFixed(2)}% · ${m.durationLabel})`, fc);
       }
       break;
     case "bars_pattern":
@@ -353,7 +353,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
             ctx.strokeStyle = c; ctx.lineWidth = 1; strokeLine(ctx, gx, gyH, gx, gyL);
             ctx.fillStyle = c; ctx.fillRect(gx - baseCw / 2, Math.min(gyO, gyC), baseCw, Math.max(1.5, Math.abs(gyC - gyO)));
           }
-          drawBadge(ctx, p1.x + 8, p1.y - 12, `K线形态投射 (${srcBars.length}根)`, "#7c3aed");
+          drawBadge(ctx, p1.x + 8, p1.y - 12, `Bars Pattern (${srcBars.length} bars)`, "#7c3aed");
         }
       }
       break;
@@ -368,7 +368,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
           ctx.strokeStyle = gc; ctx.lineWidth = 1; strokeLine(ctx, gx, gyH, gx, gyL);
           ctx.fillStyle = gc; ctx.fillRect(gx - cw / 2, Math.min(gyO, gyC), cw, Math.max(1.5, Math.abs(gyC - gyO)));
         }
-        drawBadge(ctx, p1.x + 6, p1.y - 12, "模拟K线", "#0284c7");
+        drawBadge(ctx, p1.x + 6, p1.y - 12, "Ghost Feed", "#0284c7");
       }
       break;
     case "projection":
@@ -453,7 +453,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
         if (r && pts.length >= 5) { ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha(color, 0.65); strokeLine(ctx, p0.x, p0.y, p2.x, p2.y); strokeLine(ctx, p1.x, p1.y, pts[3].x, pts[3].y); strokeLine(ctx, p0.x, p0.y, pts[4].x, pts[4].y); ctx.restore(); drawBadge(ctx, pts[4].x + 8, pts[4].y, `${r.patternName} (${r.adXa.toFixed(3)})`, "#7c3aed"); }
       } else if (item.tool_type === "cypher_pattern") {
         const r = computeCypherRatios(item.points);
-        if (r && pts.length >= 5) { ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha(color, 0.65); strokeLine(ctx, p0.x, p0.y, pts[3].x, pts[3].y); strokeLine(ctx, p1.x, p1.y, pts[3].x, pts[3].y); strokeLine(ctx, p0.x, p0.y, pts[4].x, pts[4].y); ctx.restore(); drawBadge(ctx, pts[4].x + 8, pts[4].y, `赛福 CD/XC=${r.cdXc.toFixed(3)}`, "#0284c7"); }
+        if (r && pts.length >= 5) { ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = withAlpha(color, 0.65); strokeLine(ctx, p0.x, p0.y, pts[3].x, pts[3].y); strokeLine(ctx, p1.x, p1.y, pts[3].x, pts[3].y); strokeLine(ctx, p0.x, p0.y, pts[4].x, pts[4].y); ctx.restore(); drawBadge(ctx, pts[4].x + 8, pts[4].y, `Cypher CD/XC=${r.cdXc.toFixed(3)}`, "#0284c7"); }
       } else if (item.tool_type === "head_shoulders" && pts.length >= 5) {
         const dx = pts[4].x - p2.x, dy = pts[4].y - p2.y; ctx.strokeStyle = "#f59e0b"; ctx.setLineDash([5, 4]); strokeLine(ctx, p2.x - dx * 0.4, p2.y - dy * 0.4, pts[4].x + dx * 1.2, pts[4].y + dy * 1.2);
       } else if (item.tool_type === "abcd_pattern" && pts.length >= 4 && item.points.length >= 4) {
@@ -465,7 +465,7 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
       }
       const labelSets: Partial<Record<DrawingTool, string[]>> = {
         harmonic_xabcd: ["X", "A", "B", "C", "D"], cypher_pattern: ["X", "A", "B", "C", "D"],
-        head_shoulders: ["左底", "左肩", "颈1", "头部", "颈2", "右肩", "右底"],
+        head_shoulders: ["L.Base", "L.Shldr", "Neck 1", "Head", "Neck 2", "R.Shldr", "R.Base"],
         abcd_pattern: ["A", "B", "C", "D"], triangle_pattern: ["A", "B", "C", "D"],
         three_drives: ["0", "1", "A", "2", "B", "3", "C"],
         elliott_correction: ["0", "A", "B", "C"], elliott_triangle: ["0", "A", "B", "C", "D", "E"],
@@ -491,9 +491,9 @@ export function renderDrawingItem(ctx: CanvasRenderingContext2D, item: RenderedD
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y + s * 12); ctx.lineTo(p0.x + 9, p0.y); ctx.lineTo(p0.x + 3.5, p0.y); ctx.lineTo(p0.x + 3.5, p0.y - s * 10); ctx.lineTo(p0.x - 3.5, p0.y - s * 10); ctx.lineTo(p0.x - 3.5, p0.y); ctx.lineTo(p0.x - 9, p0.y); ctx.closePath(); ctx.fill();
       break;
     }
-    case "text_note": drawBadge(ctx, p0.x, p0.y, item.style.text?.trim() || "双击/上方栏编辑标注", color); break;
+    case "text_note": drawBadge(ctx, p0.x, p0.y, item.style.text?.trim() || "Double-click or edit above", color); break;
     case "price_label": drawBadge(ctx, p0.x + 8, p0.y, `▸ ${formatPrice(item.points[0].price)}`, color); break;
-    case "callout": { const ep = p1 ?? { x: p0.x + 70, y: p0.y - 36 }; ctx.lineWidth = 1.5; strokeLine(ctx, p0.x, p0.y, ep.x, ep.y); drawBadge(ctx, ep.x, ep.y, item.style.text || "重点标注", color); break; }
+    case "callout": { const ep = p1 ?? { x: p0.x + 70, y: p0.y - 36 }; ctx.lineWidth = 1.5; strokeLine(ctx, p0.x, p0.y, ep.x, ep.y); drawBadge(ctx, ep.x, ep.y, item.style.text || "Key note", color); break; }
   }
   const freehand = item.tool_type === "brush" || item.tool_type === "highlighter";
   if (item.selected && item.tool_type !== "horizontal_line" && item.tool_type !== "vertical_line") {

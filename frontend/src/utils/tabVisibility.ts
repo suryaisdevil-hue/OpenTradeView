@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 
 /**
- * 判断当前标签页是否处于后台不可见状态。
+ * Checks whether the current browser tab is hidden in the background.
  */
 export function isTabHidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
 /**
- * 订阅标签页可见性变化（包含 visibilitychange 与 pagehide / pageshow）。
+ * Subscribes to tab visibility changes (including visibilitychange, pagehide, and pageshow).
  */
 export function subscribeTabVisibility(listener: (hidden: boolean) => void): () => void {
   if (typeof document === "undefined" || typeof window === "undefined") {
@@ -35,7 +35,7 @@ export function subscribeTabVisibility(listener: (hidden: boolean) => void): () 
 }
 
 /**
- * 响应当前标签页是否处于后台隐藏状态的 React Hook。
+ * React hook reflecting whether the current tab is hidden in the background.
  */
 export function useTabHidden(): boolean {
   const [hidden, setHidden] = useState<boolean>(() => isTabHidden());

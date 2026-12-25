@@ -1,4 +1,4 @@
-"""可选访问密码鉴权模块（支持多 Worker 确定性秘钥、登录限流与服务端 Token 吊销）。"""
+"""Optional access-password authentication (multi-worker deterministic secret, rate limiting, and server-side token revocation)."""
 
 from __future__ import annotations
 
@@ -113,11 +113,11 @@ def auth_login(request: Request, payload: LoginRequest, response: Response) -> d
     while q and now - q[0] > _LOGIN_FAIL_WINDOW_SEC:
         q.popleft()
     if len(q) >= _LOGIN_MAX_FAILS:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="登录尝试过于频繁，请稍后再试")
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many login attempts. Please try again later.")
 
     if not hmac.compare_digest(payload.password, settings.openview_access_password):
         q.append(now)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="访问密码错误")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect access password")
 
     q.clear()
     token = _expected_token(settings.openview_access_password, _SESSION_NONCE)

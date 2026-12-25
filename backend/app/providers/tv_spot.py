@@ -1,4 +1,4 @@
-"""TradingView 零延迟现货贵金属适配器（TVC:GOLD / TVC:SILVER 等实时报价与全周期历史 K 线）。"""
+"""TradingView low-latency spot precious metals provider (TVC:GOLD / TVC:SILVER quotes and historical bars)."""
 
 from __future__ import annotations
 
@@ -47,15 +47,15 @@ _TV_RES_MAP: dict[str, str] = {
 }
 
 _SEARCH_CATALOG: list[tuple[str, str, tuple[str, ...]]] = [
-    ("XAUUSD", "现货黄金 / 国际金价 (GOLD)", ("XAUUSD", "XAU", "GOLD", "黄金", "金价", "伦敦金", "TVC:GOLD")),
-    ("XAGUSD", "现货白银 / 国际银价 (SILVER)", ("XAGUSD", "XAG", "SILVER", "白银", "银价", "伦敦银", "TVC:SILVER")),
-    ("XPTUSD", "现货铂金 (PLATINUM)", ("XPTUSD", "XPT", "PLATINUM", "铂金")),
-    ("XPDUSD", "现货钯金 (PALLADIUM)", ("XPDUSD", "XPD", "PALLADIUM", "钯金")),
+    ("XAUUSD", "Spot Gold (GOLD)", ("XAUUSD", "XAU", "GOLD", "黄金", "金价", "伦敦金", "TVC:GOLD")),
+    ("XAGUSD", "Spot Silver (SILVER)", ("XAGUSD", "XAG", "SILVER", "白银", "银价", "伦敦银", "TVC:SILVER")),
+    ("XPTUSD", "Spot Platinum (PLATINUM)", ("XPTUSD", "XPT", "PLATINUM", "铂金")),
+    ("XPDUSD", "Spot Palladium (PALLADIUM)", ("XPDUSD", "XPD", "PALLADIUM", "钯金")),
 ]
 
 
 class TvSpotProvider(MarketDataProvider):
-    """基于 TradingView CFD Scanner 与 Chart WS 的零延迟现货贵金属数据适配器。"""
+    """Low-latency spot precious metals provider backed by TradingView CFD Scanner and Chart WS."""
 
     def __init__(self, max_concurrency: int = 4) -> None:
         self._sem = asyncio.Semaphore(max_concurrency)
@@ -183,7 +183,7 @@ class TvSpotProvider(MarketDataProvider):
             try:
                 cols = await self._scan_cfd(tv_sym)
             except Exception as exc:
-                logger.debug("TradingView CFD 报价获取失败 %s: %s", sym, exc)
+                logger.debug("TradingView CFD quote fetch failed for %s: %s", sym, exc)
 
         price = clean_float(cols[0]) if cols and len(cols) >= 1 else None
         change_pct = clean_float(cols[1]) if cols and len(cols) >= 2 else None
@@ -228,7 +228,7 @@ class TvSpotProvider(MarketDataProvider):
             "symbol": sym,
             "name": display_name,
             "exchange": "TVC",
-            "sector": "贵金属现货",
+            "sector": "Spot Precious Metals",
             "industry": "Spot Precious Metals",
             "currency": currency,
             "price": price,

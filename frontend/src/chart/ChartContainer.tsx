@@ -26,7 +26,7 @@ import { SessionHighlightPrimitive } from "./SessionHighlightPrimitive";
 const INCREMENTAL_STYLES = new Set<ChartStyle>(["candles", "hollow", "bars", "line", "line_markers", "step_line", "area", "baseline", "columns", "high_low"]);
 const CORE_INDICATOR_KINDS = new Set(["MA", "EMA", "BOLL", "VWAP", "VOL", "MACD", "RSI", "KDJ", "ATR"]);
 
-const SESSION_BADGE_MAP: Record<string, string> = { overnight: "夜盘", pre: "盘前", regular: "盘中", post: "盘后", maintenance: "维护", closed: "休市", "24x7": "7×24", futures: "期货连续" };
+const SESSION_BADGE_MAP: Record<string, string> = { overnight: "ON", pre: "PRE", regular: "RTH", post: "AH", maintenance: "MAINT", closed: "CLOSED", "24x7": "24/7", futures: "CONT" };
 const MA_COLORS = ["#f59e0b", "#38bdf8", "#a855f7", "#ec4899"];
 const EMA_COLORS = ["#22c55e", "#eab308", "#f97316"];
 const toLinePts = (pts: PointValue[]) => pts.map((p) => ({ time: p.time as Time, value: p.value }));
@@ -298,18 +298,18 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       c2d.fillStyle = theme === "dark" ? "#131722" : "#ffffff"; c2d.fillRect(0, 0, out.width, out.height);
       c2d.fillStyle = theme === "dark" ? "#1e222d" : "#f1f5f9"; c2d.fillRect(0, 0, out.width, headerH);
       c2d.fillStyle = theme === "dark" ? "#e2e8f0" : "#0f172a"; c2d.font = "bold 14px -apple-system, BlinkMacSystemFont, sans-serif";
-      c2d.fillText(`OpenTradeView · ${symbol} (${interval})  最新 ${bars.length > 0 ? formatPrice(bars[bars.length - 1].close) : "--"}`, 14, 24);
-      c2d.fillStyle = "#64748b"; c2d.font = "12px ui-monospace, SFMono-Regular, monospace"; c2d.fillText(new Date().toLocaleString("zh-CN"), Math.max(16, out.width - 185), 23);
+      c2d.fillText(`OpenTradeView · ${symbol} (${interval})  Last ${bars.length > 0 ? formatPrice(bars[bars.length - 1].close) : "--"}`, 14, 24);
+      c2d.fillStyle = "#64748b"; c2d.font = "12px ui-monospace, SFMono-Regular, monospace"; c2d.fillText(new Date().toLocaleString("en-US"), Math.max(16, out.width - 185), 23);
       c2d.drawImage(raw, 0, headerH);
       const fname = `openview_${symbol}_${interval}_${Date.now()}.png`;
       if (screenshotRequest.mode === "copy" && navigator.clipboard && typeof ClipboardItem !== "undefined") {
         out.toBlob(async (blob) => {
           if (!blob) return;
-          try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); showToast("图表高清快照已复制到剪贴板"); }
-          catch { downloadPng(out, fname); showToast("剪贴板受限，已自动下载 PNG 截图"); }
+          try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); showToast("Chart snapshot copied to clipboard"); }
+          catch { downloadPng(out, fname); showToast("Clipboard unavailable — downloaded PNG instead"); }
         }, "image/png");
-      } else { downloadPng(out, fname); showToast("已导出高清 PNG 截图"); }
-    } catch { showToast("图表截图导出失败"); }
+      } else { downloadPng(out, fname); showToast("Exported PNG snapshot"); }
+    } catch { showToast("Failed to export chart snapshot"); }
   }, [isPaneActive, screenshotRequest, symbol, interval, bars, theme, showToast]);
 
   useEffect(() => {
@@ -569,11 +569,11 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     if (activePos) {
       const signed = activePos.side === "long" ? activePos.qty : -activePos.qty, pnl = liveMark !== null ? (liveMark - activePos.avg_price) * signed : 0;
       const pnlPct = activePos.avg_price > 0 && liveMark !== null ? (pnl / (activePos.avg_price * activePos.qty)) * 100 : 0;
-      addPL(activePos.avg_price, activePos.side === "long" ? "#2962ff" : "#ef5350", 2, LineStyle.Solid, `${activePos.side === "long" ? "持多" : "持空"} ${activePos.qty} (${pnl >= 0 ? "+" : ""}${pnl.toFixed(1)} / ${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}%)`);
-      if (activePos.stop_loss) addPL(activePos.stop_loss, "#ef5350", 1, LineStyle.Dashed, "止损 SL");
-      if (activePos.take_profit) addPL(activePos.take_profit, "#26a69a", 1, LineStyle.Dashed, "止盈 TP");
+      addPL(activePos.avg_price, activePos.side === "long" ? "#2962ff" : "#ef5350", 2, LineStyle.Solid, `${activePos.side === "long" ? "LONG" : "SHORT"} ${activePos.qty} (${pnl >= 0 ? "+" : ""}${pnl.toFixed(1)} / ${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}%)`);
+      if (activePos.stop_loss) addPL(activePos.stop_loss, "#ef5350", 1, LineStyle.Dashed, "SL");
+      if (activePos.take_profit) addPL(activePos.take_profit, "#26a69a", 1, LineStyle.Dashed, "TP");
     }
-    for (const ord of paperSnapshot.orders) if (ord.symbol === symbol && ord.status === "pending" && ord.limit_price) addPL(ord.limit_price, "#f59e0b", 1, LineStyle.Dotted, `限价${ord.side === "buy" ? "买" : "卖"} ${ord.qty}`);
+    for (const ord of paperSnapshot.orders) if (ord.symbol === symbol && ord.status === "pending" && ord.limit_price) addPL(ord.limit_price, "#f59e0b", 1, LineStyle.Dotted, `LMT ${ord.side === "buy" ? "BUY" : "SELL"} ${ord.qty}`);
   }, [isPaneActive, symbol, paperSnapshot, liveQuote, bars, visibilityLayers.scriptsAndPositions, chartStyle, displayBars]);
 
   useEffect(() => { sessionPrimRef.current.setData(bars, showSessionHighlight); stylePrimRef.current.setData({ style: chartStyle, bars, pfColumns, upColor, downColor }); }, [bars, showSessionHighlight, chartStyle, pfColumns, upColor, downColor]);
@@ -602,11 +602,11 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     }
     if (isReplayPane) {
       for (const tr of replay.account.trades) {
-        if (tr.entryTime >= firstTs && tr.entryTime <= lastTs) markers.push({ time: tr.entryTime as Time, position: tr.side === "long" ? "belowBar" : "aboveBar", shape: tr.side === "long" ? "arrowUp" : "arrowDown", color: tr.side === "long" ? "#26a69a" : "#ef5350", text: tr.side === "long" ? "买" : "空" });
-        if (tr.exitTime >= firstTs && tr.exitTime <= lastTs) markers.push({ time: tr.exitTime as Time, position: tr.side === "long" ? "aboveBar" : "belowBar", shape: tr.side === "long" ? "arrowDown" : "arrowUp", color: tr.pnl >= 0 ? "#26a69a" : "#f59e0b", text: tr.reason === "tp" ? "止盈" : tr.reason === "sl" ? "止损" : "平" });
+        if (tr.entryTime >= firstTs && tr.entryTime <= lastTs) markers.push({ time: tr.entryTime as Time, position: tr.side === "long" ? "belowBar" : "aboveBar", shape: tr.side === "long" ? "arrowUp" : "arrowDown", color: tr.side === "long" ? "#26a69a" : "#ef5350", text: tr.side === "long" ? "Buy" : "Short" });
+        if (tr.exitTime >= firstTs && tr.exitTime <= lastTs) markers.push({ time: tr.exitTime as Time, position: tr.side === "long" ? "aboveBar" : "belowBar", shape: tr.side === "long" ? "arrowDown" : "arrowUp", color: tr.pnl >= 0 ? "#26a69a" : "#f59e0b", text: tr.reason === "tp" ? "TP" : tr.reason === "sl" ? "SL" : "Exit" });
       }
       const p = replay.account.position;
-      if (p && p.entryTime >= firstTs && p.entryTime <= lastTs) markers.push({ time: p.entryTime as Time, position: p.side === "long" ? "belowBar" : "aboveBar", shape: p.side === "long" ? "arrowUp" : "arrowDown", color: p.side === "long" ? "#26a69a" : "#ef5350", text: p.side === "long" ? "持多" : "持空" });
+      if (p && p.entryTime >= firstTs && p.entryTime <= lastTs) markers.push({ time: p.entryTime as Time, position: p.side === "long" ? "belowBar" : "aboveBar", shape: p.side === "long" ? "arrowUp" : "arrowDown", color: p.side === "long" ? "#26a69a" : "#ef5350", text: p.side === "long" ? "Long" : "Short" });
     }
     if (isPaneActive && visibilityLayers.scriptsAndPositions) {
       for (const sc of activeMountedScripts) if (sc.visible) for (const m of sc.markers) if (m.time >= firstTs && m.time <= lastTs) markers.push({ time: m.time as Time, position: m.position, shape: m.shape, color: m.color, text: m.text });
@@ -659,12 +659,12 @@ export function ChartContainer({ paneId }: { paneId: string }) {
         const span = bars.length >= 2 ? Math.max(300, (bars[bars.length - 1].ts - bars[0].ts) * 0.08) : 3600, step = Math.max(0.01, pt.price * 0.015), dir = activeTool === "long_position" ? 1 : -1;
         void addDrawing(paneId, activeTool, [pt, { time: Math.round(pt.time + span), price: pt.price + dir * step * 2 }, { time: Math.round(pt.time + span), price: pt.price - dir * step }]); return;
       }
-      if (activeTool === "text_note") { void addDrawing(paneId, "text_note", [pt], { color: "#2962ff", lineWidth: 2, text: "重点标注" }); return; }
+      if (activeTool === "text_note") { void addDrawing(paneId, "text_note", [pt], { color: "#2962ff", lineWidth: 2, text: "Note" }); return; }
       if (activeTool === "arrow_up" || activeTool === "arrow_down") { void addDrawing(paneId, activeTool, [pt], { color: activeTool === "arrow_up" ? "#26a69a" : "#ef5350", lineWidth: 2 }); return; }
       const req = getRequiredPoints(activeTool);
       if (req === 1) { void addDrawing(paneId, activeTool as PersistableDrawingTool, [pt]); return; }
       const next = [...draftPointsRef.current, pt];
-      if (req > 1 && next.length >= req) { draftPointsRef.current = []; setDraftCount(0); void addDrawing(paneId, activeTool as PersistableDrawingTool, next, activeTool === "callout" ? { color: "#2962ff", lineWidth: 2, text: "重点标注" } : undefined); }
+      if (req > 1 && next.length >= req) { draftPointsRef.current = []; setDraftCount(0); void addDrawing(paneId, activeTool as PersistableDrawingTool, next, activeTool === "callout" ? { color: "#2962ff", lineWidth: 2, text: "Note" } : undefined); }
       else { draftPointsRef.current = next; setDraftCount(next.length); syncDrawingPrim({ draftPoints: next }); }
       return;
     }
@@ -779,13 +779,13 @@ export function ChartContainer({ paneId }: { paneId: string }) {
         {hoverBar && (
           <>
             <span className="px-1 rounded bg-[var(--tv-panel)] border border-[var(--tv-border)] text-[10px] text-[var(--tv-text-muted)]">{SESSION_BADGE_MAP[hoverBar.session] ?? hoverBar.session}</span>
-            {(["开", "高", "低"] as const).map((lbl, idx) => <span key={lbl} className="hidden sm:inline font-mono text-[11px]">{lbl} <span className={tone}>{formatPrice([hoverBar.open, hoverBar.high, hoverBar.low][idx])}</span></span>)}
-            <span className="font-mono text-[11px]"><span className="hidden sm:inline">收 </span><span className={tone}>{formatPrice(hoverBar.close)}</span></span>
+            {(["O", "H", "L"] as const).map((lbl, idx) => <span key={lbl} className="hidden sm:inline font-mono text-[11px]">{lbl} <span className={tone}>{formatPrice([hoverBar.open, hoverBar.high, hoverBar.low][idx])}</span></span>)}
+            <span className="font-mono text-[11px]"><span className="hidden sm:inline">C </span><span className={tone}>{formatPrice(hoverBar.close)}</span></span>
             <span className={`font-mono text-[11px] ${tone}`}>({changePct >= 0 ? "+" : ""}{changePct.toFixed(2)}%)</span>
-            {splitMode === "1" && <span className="hidden sm:inline font-mono text-[11px] text-[var(--tv-text-muted)]">量 {formatBarVolume(hoverBar)}</span>}
+            {splitMode === "1" && <span className="hidden sm:inline font-mono text-[11px] text-[var(--tv-text-muted)]">V {formatBarVolume(hoverBar)}</span>}
           </>
         )}
-        {loadingOlderBars && <span className="px-1.5 py-0.2 rounded bg-[#2962ff24] text-[#60a5fa] text-[10px]">加载更早历史...</span>}
+        {loadingOlderBars && <span className="px-1.5 py-0.2 rounded bg-[#2962ff24] text-[#60a5fa] text-[10px]">Loading history...</span>}
       </div>
 
       {isPaneActive && (
@@ -793,13 +793,13 @@ export function ChartContainer({ paneId }: { paneId: string }) {
           {chartSettings.showQuickOrderBar && (
             <div className="pointer-events-auto flex items-center gap-1 text-[11px] bg-[var(--tv-bg)]/88 backdrop-blur-[2px] border border-[var(--tv-border)]/80 rounded px-1 py-0.5 shadow-sm">
               {(["sell", "buy"] as const).map((side, i) => (
-                <button key={side} type="button" onClick={() => void placePaperOrder({ symbol, side, order_type: "market", qty: Math.max(0.01, Number(quickQty) || 10), reference_price: markPrice ?? undefined })} className={`px-2 py-0.5 rounded ${side === "sell" ? "bg-[#ef5350]" : "bg-[#2962ff]"} text-white font-medium hover:opacity-90 cursor-pointer flex items-center gap-1`} title={side === "sell" ? "按当前市价一键卖出/做空" : "按当前市价一键买入/做多"}>
-                  <span className="font-mono">{formatPrice(markPrice)}</span><span className="text-[10px]">{i === 0 ? "卖" : "买"}</span>
+                <button key={side} type="button" onClick={() => void placePaperOrder({ symbol, side, order_type: "market", qty: Math.max(0.01, Number(quickQty) || 10), reference_price: markPrice ?? undefined })} className={`px-2 py-0.5 rounded ${side === "sell" ? "bg-[#ef5350]" : "bg-[#2962ff]"} text-white font-medium hover:opacity-90 cursor-pointer flex items-center gap-1`} title={side === "sell" ? "Market sell / short at current price" : "Market buy / long at current price"}>
+                  <span className="font-mono">{formatPrice(markPrice)}</span><span className="text-[10px]">{i === 0 ? "SELL" : "BUY"}</span>
                 </button>
               ))}
-              <input type="number" min="0.01" step="any" value={quickQty} onChange={(e) => setQuickQty(e.target.value)} aria-label="快捷下单数量" className="w-11 text-center font-mono bg-[var(--tv-panel)] border border-[var(--tv-border)] rounded py-0.5 text-[11px] text-[var(--tv-text)] outline-none" />
+              <input type="number" min="0.01" step="any" value={quickQty} onChange={(e) => setQuickQty(e.target.value)} aria-label="Quick order quantity" className="w-11 text-center font-mono bg-[var(--tv-panel)] border border-[var(--tv-border)] rounded py-0.5 text-[11px] text-[var(--tv-text)] outline-none" />
               {paperSnapshot?.positions.some((p) => p.symbol === symbol) && (
-                <button type="button" onClick={() => void closePaperPosition(symbol, markPrice ?? undefined)} className="ml-0.5 px-1.5 py-0.5 rounded border border-[#ef5350]/60 text-[#ef5350] hover:bg-[#ef5350] hover:text-white text-[10px] cursor-pointer" title="一键平掉当前标的持仓">平仓</button>
+                <button type="button" onClick={() => void closePaperPosition(symbol, markPrice ?? undefined)} className="ml-0.5 px-1.5 py-0.5 rounded border border-[#ef5350]/60 text-[#ef5350] hover:bg-[#ef5350] hover:text-white text-[10px] cursor-pointer" title="Close current position">Close</button>
               )}
             </div>
           )}
@@ -808,7 +808,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
               {compareSymbols.map((cmp) => (
                 <div key={cmp.symbol} className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--tv-bg)]/88 border border-[var(--tv-border)] text-[11px]">
                   <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cmp.color }} /><span className="font-medium">{cmp.symbol}</span>
-                  <button type="button" onClick={() => removeCompareSymbol(cmp.symbol)} className="text-[var(--tv-text-muted)] hover:text-[#ef5350] cursor-pointer" title={`移除对比 ${cmp.symbol}`}><X className="w-3 h-3" /></button>
+                  <button type="button" onClick={() => removeCompareSymbol(cmp.symbol)} className="text-[var(--tv-text-muted)] hover:text-[#ef5350] cursor-pointer" title={`Remove comparison ${cmp.symbol}`}><X className="w-3 h-3" /></button>
                 </div>
               ))}
             </div>
@@ -836,9 +836,9 @@ export function ChartContainer({ paneId }: { paneId: string }) {
                       if (v === undefined || !Number.isFinite(v)) return null;
                       return <span key={idx} className="hidden sm:inline font-mono text-[10px]" style={{ color: col.color }}>{formatPrice(v)}</span>;
                     })}
-                <button type="button" onClick={() => setIndicatorModalOpen(true)} title="参数与指标管理" aria-label={`设置 ${ind.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer"><Settings className="w-3 h-3" /></button>
-                <button type="button" onClick={() => toggleIndicator(ind.id)} title={ind.visible ? "隐藏指标" : "显示指标"} aria-label={`${ind.visible ? "隐藏" : "显示"} ${ind.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer">{ind.visible ? <Eye className="w-3 h-3 text-[#26a69a]" /> : <EyeOff className="w-3 h-3" />}</button>
-                <button type="button" onClick={() => removeIndicator(ind.id)} title="移除指标" aria-label={`移除 ${ind.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[#ef5350] cursor-pointer"><X className="w-3 h-3" /></button>
+                <button type="button" onClick={() => setIndicatorModalOpen(true)} title="Settings & indicators" aria-label={`Configure ${ind.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer"><Settings className="w-3 h-3" /></button>
+                <button type="button" onClick={() => toggleIndicator(ind.id)} title={ind.visible ? "Hide indicator" : "Show indicator"} aria-label={`${ind.visible ? "Hide" : "Show"} ${ind.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer">{ind.visible ? <Eye className="w-3 h-3 text-[#26a69a]" /> : <EyeOff className="w-3 h-3" />}</button>
+                <button type="button" onClick={() => removeIndicator(ind.id)} title="Remove indicator" aria-label={`Remove ${ind.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[#ef5350] cursor-pointer"><X className="w-3 h-3" /></button>
               </div>
             );
           })}
@@ -853,10 +853,10 @@ export function ChartContainer({ paneId }: { paneId: string }) {
                   if (!hit || hit.value === null || !Number.isFinite(hit.value)) return null;
                   return <span key={idx} className="hidden md:inline font-mono text-[10px]" style={{ color: pt.color || "#38bdf8" }}>{formatPrice(hit.value)}</span>;
                 })}
-                {sc.error && <span className="text-[10px] text-[#ef5350] truncate max-w-[140px]">报错</span>}
-                {sc.inputMetas.length > 0 && <button type="button" onClick={() => setEditingInputsScriptId(sc.id)} title="脚本参数设置" aria-label={`设置 ${sc.name} 参数`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer"><Settings className="w-3 h-3" /></button>}
-                <button type="button" onClick={() => toggleMountedScriptVisible(sc.id)} title={sc.visible ? "隐藏叠加" : "显示叠加"} aria-label={`${sc.visible ? "隐藏" : "显示"} ${sc.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer">{sc.visible ? <Eye className="w-3 h-3 text-[#26a69a]" /> : <EyeOff className="w-3 h-3" />}</button>
-                <button type="button" onClick={() => void unmountScript(sc.id)} title="从图表移除" aria-label={`移除 ${sc.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[#ef5350] cursor-pointer"><X className="w-3 h-3" /></button>
+                {sc.error && <span className="text-[10px] text-[#ef5350] truncate max-w-[140px]">Error</span>}
+                {sc.inputMetas.length > 0 && <button type="button" onClick={() => setEditingInputsScriptId(sc.id)} title="Script settings" aria-label={`Configure ${sc.name} inputs`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer"><Settings className="w-3 h-3" /></button>}
+                <button type="button" onClick={() => toggleMountedScriptVisible(sc.id)} title={sc.visible ? "Hide overlay" : "Show overlay"} aria-label={`${sc.visible ? "Hide" : "Show"} ${sc.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer">{sc.visible ? <Eye className="w-3 h-3 text-[#26a69a]" /> : <EyeOff className="w-3 h-3" />}</button>
+                <button type="button" onClick={() => void unmountScript(sc.id)} title="Remove from chart" aria-label={`Remove ${sc.name}`} className="p-0.5 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[#ef5350] cursor-pointer"><X className="w-3 h-3" /></button>
               </div>
             );
           })}
@@ -864,8 +864,8 @@ export function ChartContainer({ paneId }: { paneId: string }) {
             <button
               type="button"
               onClick={() => setLegendCollapsed((c) => !c)}
-              aria-label={legendCollapsed ? "展开指标图例" : "折叠指标图例"}
-              title={legendCollapsed ? `展开指标图例 (${totalLegendCount})` : "折叠指标图例"}
+              aria-label={legendCollapsed ? "Expand indicator legend" : "Collapse indicator legend"}
+              title={legendCollapsed ? `Expand indicator legend (${totalLegendCount})` : "Collapse indicator legend"}
               className="pointer-events-auto flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--tv-bg)]/85 border border-[var(--tv-border)]/80 text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] hover:border-[var(--tv-accent)] text-[10px] shadow-sm cursor-pointer"
             >
               {legendCollapsed ? <><ChevronDown className="w-3.5 h-3.5" /><span>{totalLegendCount}</span></> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -874,29 +874,29 @@ export function ChartContainer({ paneId }: { paneId: string }) {
         </div>
       )}
 
-      {isPaneActive && countdownText && <div aria-label="K线收盘倒计时" className="pointer-events-none absolute top-1.5 right-[74px] z-20 px-1.5 py-0.5 rounded bg-[var(--tv-panel)]/90 border border-[var(--tv-border)] text-[10px] font-mono text-[var(--tv-accent)] shadow-sm" title="距离当前周期 K 线收盘剩余时间">⏱ {countdownText}</div>}
+      {isPaneActive && countdownText && <div aria-label="Bar close countdown" className="pointer-events-none absolute top-1.5 right-[74px] z-20 px-1.5 py-0.5 rounded bg-[var(--tv-panel)]/90 border border-[var(--tv-border)] text-[10px] font-mono text-[var(--tv-accent)] shadow-sm" title="Time remaining until current bar closes">⏱ {countdownText}</div>}
       {isPaneActive && visibilityLayers.scriptsAndPositions && <PineTableOverlay scripts={activeMountedScripts} />}
       {isPaneActive && isBoxZoomed && (
-        <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => { chartRef.current?.timeScale().fitContent(); setIsBoxZoomed(false); }} className="pointer-events-auto absolute bottom-9 right-[74px] z-20 flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--tv-panel)]/95 border border-[var(--tv-border)] text-[11px] text-[var(--tv-text)] hover:border-[var(--tv-accent)] shadow cursor-pointer" title="恢复默认时间视野">
-          <RotateCcw className="w-3 h-3 text-[var(--tv-accent)]" /><span>复位缩放</span>
+        <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => { chartRef.current?.timeScale().fitContent(); setIsBoxZoomed(false); }} className="pointer-events-auto absolute bottom-9 right-[74px] z-20 flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--tv-panel)]/95 border border-[var(--tv-border)] text-[11px] text-[var(--tv-text)] hover:border-[var(--tv-accent)] shadow cursor-pointer" title="Reset time range view">
+          <RotateCcw className="w-3 h-3 text-[var(--tv-accent)]" /><span>Reset Zoom</span>
         </button>
       )}
-      {fileDropActive && <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-[#2962ff]/15 border-2 border-dashed border-[#2962ff] backdrop-blur-[1px]"><Upload className="w-7 h-7 text-[#2962ff]" /><div className="text-sm font-medium text-[var(--tv-text)]">松开鼠标导入并挂载 .pine 脚本到主图</div></div>}
+      {fileDropActive && <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-[#2962ff]/15 border-2 border-dashed border-[#2962ff] backdrop-blur-[1px]"><Upload className="w-7 h-7 text-[#2962ff]" /><div className="text-sm font-medium text-[var(--tv-text)]">Drop to import and attach .pine script to chart</div></div>}
       {isPaneActive && replay.selectingCutPoint && (
         <div onPointerDown={(e) => e.stopPropagation()} className="pointer-events-auto absolute bottom-9 right-[74px] max-w-[calc(100%-6rem)] z-20 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#2962ff]/95 text-white text-[11px] shadow">
-          <span className="truncate">【回放选点】点击任意历史 K 线切入回放</span><button onClick={exitReplay} className="px-2 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white shrink-0 cursor-pointer">取消</button>
+          <span className="truncate">[Replay Select] Click any historical bar to start replay</span><button onClick={exitReplay} className="px-2 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white shrink-0 cursor-pointer">Cancel</button>
         </div>
       )}
       {isPaneActive && !replay.selectingCutPoint && activeTool !== "crosshair" && (
         <div onPointerDown={(e) => e.stopPropagation()} className="pointer-events-auto absolute bottom-9 right-[74px] max-w-[calc(100%-6rem)] z-20 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#2962ff]/92 text-white text-[11px] shadow">
-          <span className="truncate">{activeTool === "path" ? `【${DRAWING_TOOL_LABELS[activeTool]}】点击加点（已点 ${draftCount}）` : activeTool === "brush" || activeTool === "highlighter" ? `【${DRAWING_TOOL_LABELS[activeTool]}】按住拖动自由绘制，松开完成` : activeTool === "zoom_box" ? "【框选放大】按住拖出需要放大的区域" : `【${DRAWING_TOOL_LABELS[activeTool]}】点击图表定位（${draftCount}/${requiredPts}）`}</span>
+          <span className="truncate">{activeTool === "path" ? `[${DRAWING_TOOL_LABELS[activeTool]}] Click to add point (${draftCount} placed)` : activeTool === "brush" || activeTool === "highlighter" ? `[${DRAWING_TOOL_LABELS[activeTool]}] Click & drag to draw, release to finish` : activeTool === "zoom_box" ? "[Zoom Box] Drag to select area to zoom" : `[${DRAWING_TOOL_LABELS[activeTool]}] Click chart to place (${draftCount}/${requiredPts})`}</span>
           <div className="flex items-center gap-1 shrink-0">
-            {activeTool === "path" && draftCount >= 2 && <button onClick={finishPathDrawing} className="px-2 py-0.5 rounded bg-[#26a69a] text-white font-medium cursor-pointer">完成</button>}
-            <button onClick={() => setActiveTool("crosshair")} className="px-2 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white cursor-pointer">退出</button>
+            {activeTool === "path" && draftCount >= 2 && <button onClick={finishPathDrawing} className="px-2 py-0.5 rounded bg-[#26a69a] text-white font-medium cursor-pointer">Done</button>}
+            <button onClick={() => setActiveTool("crosshair")} className="px-2 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white cursor-pointer">Exit</button>
           </div>
         </div>
       )}
-      {barsLoading && !bars.length && <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-[var(--tv-text-muted)]">正在拉取 {symbol} ({interval}) 行情...</div>}
+      {barsLoading && !bars.length && <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-[var(--tv-text-muted)]">Loading {symbol} ({interval}) bars...</div>}
       {barsError && !bars.length && <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-[#ef5350]">{barsError}</div>}
       <div ref={containerRef} className="w-full h-full" />
     </div>

@@ -84,7 +84,7 @@ export function simulateIndicatorSignalBacktest(params: SignalBacktestParams): S
       entry_price: Number(posEntryPrice.toFixed(4)), exit_price: Number(exitPrice.toFixed(4)),
       pnl: Number(netPnl.toFixed(2)), return_pct: Number(((netPnl / Math.max(1e-8, posEntryPrice * posQty)) * 100).toFixed(2)),
     });
-    markers.push({ time: exitTime, position: posSide === "long" ? "aboveBar" : "belowBar", shape: posSide === "long" ? "arrowDown" : "arrowUp", color: netPnl >= 0 ? "#26a69a" : "#f59e0b", text: "平" });
+    markers.push({ time: exitTime, position: posSide === "long" ? "aboveBar" : "belowBar", shape: posSide === "long" ? "arrowDown" : "arrowUp", color: netPnl >= 0 ? "#26a69a" : "#f59e0b", text: "Exit" });
     posSide = null; posQty = 0; posEntryPrice = 0; posEntryTime = 0; posEntryFee = 0;
   };
 
@@ -93,7 +93,7 @@ export function simulateIndicatorSignalBacktest(params: SignalBacktestParams): S
     if (!(entryPrice > 0) || !(equity > 0)) return;
     const alloc = equity * 0.95, entryFee = alloc * comm;
     equity -= entryFee; posSide = side; posQty = alloc / entryPrice; posEntryPrice = entryPrice; posEntryTime = entryTime; posEntryFee = entryFee;
-    markers.push({ time: entryTime, position: side === "long" ? "belowBar" : "aboveBar", shape: side === "long" ? "arrowUp" : "arrowDown", color: side === "long" ? "#26a69a" : "#ef5350", text: side === "long" ? "买" : "空" });
+    markers.push({ time: entryTime, position: side === "long" ? "belowBar" : "aboveBar", shape: side === "long" ? "arrowUp" : "arrowDown", color: side === "long" ? "#26a69a" : "#ef5350", text: side === "long" ? "Buy" : "Short" });
   };
 
   for (const b of bars) {

@@ -1,4 +1,4 @@
-"""Yahoo Finance 数据适配器（有界缓存 + HTTP连接池 + 独立轻量新闻 + 前复权日线）。"""
+"""Yahoo Finance data provider (bounded cache, pooled HTTP, lightweight news, split-adjusted daily bars)."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def _parse_news_items(raw_news: list[dict[str, Any]]) -> list[NewsItemModel]:
 
 
 class YahooProvider(MarketDataProvider):
-    """基于 yfinance 与 Yahoo Search REST API 的免费数据适配器。"""
+    """Free market data provider powered by yfinance and the Yahoo Search REST API."""
 
     def __init__(self, max_concurrency: int = 4, enable_overnight_backfill: bool | None = None) -> None:
         self._sem = asyncio.Semaphore(max_concurrency)
@@ -163,7 +163,7 @@ class YahooProvider(MarketDataProvider):
         return await self.fetch_bars(sym, interval, period=deep_period, _deep_overnight=True)
 
     async def _fetch_v8_chart_quote(self, sym: str) -> QuoteModel | None:
-        """优先用 Yahoo v8 chart 接口提取准确昨收与最新盘前/盘后/夜盘报价，绕开 fast_info 偏差。"""
+        """Prefer Yahoo v8 chart endpoint for accurate previous close and extended-hours quotes, avoiding fast_info discrepancies."""
         try:
             resp = await get_http_client().get(
                 f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}",
@@ -400,7 +400,7 @@ class YahooProvider(MarketDataProvider):
                         for ts_pd, val in series.tail(tail_n).items():
                             if (v := clean_float(val)) is not None and v > 0:
                                 dt = to_utc(ts_pd)
-                                events.append(MarketEventModel(ts=int(dt.timestamp()), date=dt.strftime("%Y-%m-%d"), event_type=ev_type, title=f"分红 ${v:.3f}" if ev_type == "D" else f"拆股 {v:g}:1", detail=f"每股现金分红 ${v:.4f}" if ev_type == "D" else f"股票拆分比例 {v:g}:1", value=v))
+                                events.append(MarketEventModel(ts=int(dt.timestamp()), date=dt.strftime("%Y-%m-%d"), event_type=ev_type, title=f"Dividend ${v:.3f}" if ev_type == "D" else f"Split {v:g}:1", detail=f"Cash dividend ${v:.4f}/share" if ev_type == "D" else f"Stock split ratio {v:g}:1", value=v))
                 except Exception:
                     pass
             try:
@@ -408,8 +408,8 @@ class YahooProvider(MarketDataProvider):
                     for ts_pd, row in earn.head(16).iterrows():
                         dt = to_utc(ts_pd)
                         eps_est, eps_rep, surp = clean_float(row.get("EPS Estimate")), clean_float(row.get("Reported EPS")), clean_float(row.get("Surprise(%)"))
-                        parts = [p for p in (f"预期 EPS: {eps_est:.2f}" if eps_est is not None else "", f"实际 EPS: {eps_rep:.2f}" if eps_rep is not None else "", f"超预期: {surp:+.2f}%" if surp is not None else "") if p]
-                        events.append(MarketEventModel(ts=int(dt.timestamp()), date=dt.strftime("%Y-%m-%d"), event_type="E", title=f"财报 EPS {eps_rep:.2f}" if eps_rep is not None else "财报发布", detail=" | ".join(parts) if parts else "季度财务报告", value=eps_rep if eps_rep is not None else eps_est))
+                        parts = [p for p in (f"Est EPS: {eps_est:.2f}" if eps_est is not None else "", f"Actual EPS: {eps_rep:.2f}" if eps_rep is not None else "", f"Surprise: {surp:+.2f}%" if surp is not None else "") if p]
+                        events.append(MarketEventModel(ts=int(dt.timestamp()), date=dt.strftime("%Y-%m-%d"), event_type="E", title=f"Earnings EPS {eps_rep:.2f}" if eps_rep is not None else "Earnings Release", detail=" | ".join(parts) if parts else "Quarterly earnings report", value=eps_rep if eps_rep is not None else eps_est))
             except Exception:
                 pass
             events.sort(key=lambda e: e.ts)

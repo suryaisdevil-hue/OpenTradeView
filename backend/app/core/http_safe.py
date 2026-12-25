@@ -1,4 +1,4 @@
-"""共享异步 HTTP 连接池与防 SSRF 安全出站工具（DNS 解析校验 + 逐跳重定向检查 + 流式限流）。"""
+"""Shared async HTTP client pool and SSRF-safe outbound fetch utilities (DNS validation, per-hop redirect checks, streaming byte limits)."""
 
 from __future__ import annotations
 
@@ -71,21 +71,21 @@ def _is_forbidden_ip(ip_str: str) -> bool:
 
 
 def validate_safe_url(url: str, *, require_https: bool = False, resolve_dns: bool = True) -> str:
-    """校验 URL 协议合法且非本机/私网/DNS 解析到内网的地址（防 SSRF & DNS Rebinding）。"""
+    """Validate that a URL uses an allowed scheme and does not resolve to localhost/private networks (SSRF & DNS rebinding protection)."""
     raw = (url or "").strip()
     parsed = urlparse(raw)
     allowed_schemes = {"https"} if require_https else {"http", "https"}
     if parsed.scheme not in allowed_schemes:
-        scheme_tip = "https" if require_https else "http 或 https"
-        raise HTTPException(status_code=400, detail=f"仅支持 {scheme_tip} 协议的链接")
+        scheme_tip = "https" if require_https else "http or https"
+        raise HTTPException(status_code=400, detail=f"Only {scheme_tip} URLs are supported")
 
     host = (parsed.hostname or "").strip().lower().rstrip(".")
     if not host or host in {"localhost", "0.0.0.0"} or host.endswith((".local", ".internal", ".localhost", ".lan")):
-        raise HTTPException(status_code=400, detail="不允许访问内网或本地地址")
+        raise HTTPException(status_code=400, detail="Access to local or private network addresses is not allowed")
 
     try:
         if _is_forbidden_ip(host):
-            raise HTTPException(status_code=400, detail="不允许访问内网或本地地址")
+            raise HTTPException(status_code=400, detail="Access to local or private network addresses is not allowed")
         return raw
     except ValueError:
         pass
@@ -97,10 +97,10 @@ def validate_safe_url(url: str, *, require_https: bool = False, resolve_dns: boo
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
-        raise HTTPException(status_code=400, detail=f"域名解析失败: {host}") from exc
+        raise HTTPException(status_code=400, detail=f"DNS resolution failed: {host}") from exc
 
     if not infos:
-        raise HTTPException(status_code=400, detail=f"域名无有效解析记录: {host}")
+        raise HTTPException(status_code=400, detail=f"No valid DNS records for host: {host}")
 
     for info in infos:
         sockaddr = info[4]
@@ -109,7 +109,7 @@ def validate_safe_url(url: str, *, require_https: bool = False, resolve_dns: boo
         ip_str = str(sockaddr[0]).split("%")[0]
         try:
             if _is_forbidden_ip(ip_str):
-                raise HTTPException(status_code=400, detail="目标域名解析为受限内网地址，已拒绝访问")
+                raise HTTPException(status_code=400, detail="Target host resolved to a restricted private address; request blocked")
         except ValueError:
             continue
     return raw
@@ -122,7 +122,7 @@ async def safe_fetch_text(
     max_redirects: int = 3,
     headers: dict[str, str] | None = None,
 ) -> tuple[str, str]:
-    """安全拉取外链纯文本：每跳独立 DNS+IP 校验 + 流式读取防 OOM，返回 (final_url, text)。"""
+    """Safely fetch external plain text with per-hop DNS/IP checks and streaming size limits; returns (final_url, text)."""
     client = get_http_client()
     current_url = validate_safe_url(url, require_https=False)
 
@@ -132,35 +132,35 @@ async def safe_fetch_text(
                 if resp.status_code in (301, 302, 303, 307, 308):
                     location = resp.headers.get("location")
                     if not location:
-                        raise HTTPException(status_code=400, detail="重定向缺少目标地址")
+                        raise HTTPException(status_code=400, detail="Redirect response missing Location header")
                     current_url = validate_safe_url(urljoin(current_url, location), require_https=False)
                     continue
 
                 if resp.status_code != 200:
-                    raise HTTPException(status_code=400, detail=f"目标地址返回状态码 {resp.status_code}")
+                    raise HTTPException(status_code=400, detail=f"Target URL returned HTTP {resp.status_code}")
 
                 cl = resp.headers.get("content-length")
                 if cl and cl.isdigit() and int(cl) > max_bytes:
-                    raise HTTPException(status_code=400, detail=f"脚本体积超过 {max_bytes // 1000}KB 上限")
+                    raise HTTPException(status_code=400, detail=f"Script size exceeds {max_bytes // 1000}KB limit")
 
                 chunks: list[bytes] = []
                 total = 0
                 async for chunk in resp.aiter_bytes():
                     total += len(chunk)
                     if total > max_bytes:
-                        raise HTTPException(status_code=400, detail=f"脚本体积超过 {max_bytes // 1000}KB 上限")
+                        raise HTTPException(status_code=400, detail=f"Script size exceeds {max_bytes // 1000}KB limit")
                     chunks.append(chunk)
 
                 content_bytes = b"".join(chunks)
                 try:
                     return current_url, content_bytes.decode("utf-8-sig")
                 except UnicodeDecodeError as exc:
-                    raise HTTPException(status_code=400, detail="目标文件不是有效的 UTF-8 文本") from exc
+                    raise HTTPException(status_code=400, detail="Target file is not valid UTF-8 text") from exc
         except HTTPException:
             raise
         except httpx.TimeoutException as exc:
-            raise HTTPException(status_code=504, detail="拉取脚本超时，请检查链接或稍后重试") from exc
+            raise HTTPException(status_code=504, detail="Timed out fetching script; please check the URL or try again later") from exc
         except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail=f"拉取外部脚本失败: {exc}") from exc
+            raise HTTPException(status_code=502, detail=f"Failed to fetch external script: {exc}") from exc
 
-    raise HTTPException(status_code=400, detail="重定向次数过多")
+    raise HTTPException(status_code=400, detail="Too many redirects")

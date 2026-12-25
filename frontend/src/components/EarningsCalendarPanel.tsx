@@ -35,22 +35,22 @@ export function EarningsCalendarPanel({ onSelectSymbol }: { onSelectSymbol?: () 
       <div className="p-2 border-b border-[var(--tv-border)] space-y-1.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex rounded border border-[var(--tv-border)] overflow-hidden">
-            {([["watchlist", "自选池事件"], ["core", "核心权重池"]] as const).map(([id, lbl]) => (
+            {([["watchlist", "Watchlist"], ["core", "Core Pool"]] as const).map(([id, lbl]) => (
               <button key={id} onClick={() => setScope(id)} className={`px-2 py-1 text-[11px] cursor-pointer ${scope === id ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)] hover:text-[var(--tv-text)]"}`}>{lbl}</button>
             ))}
           </div>
-          <button onClick={() => void load()} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="刷新财报与分红日历"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
+          <button onClick={() => void load()} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="Refresh earnings & dividend calendar"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
         </div>
         <div className="flex items-center gap-1 text-[11px]">
-          {([["all", "全部"], ["E", "财报 E"], ["D", "分红 D"], ["S", "拆股 S"]] as const).map(([id, lbl]) => (
+          {([["all", "All"], ["E", "Earnings E"], ["D", "Dividend D"], ["S", "Split S"]] as const).map(([id, lbl]) => (
             <button key={id} onClick={() => setTypeFilter(id)} className={`px-2 py-0.5 rounded border cursor-pointer ${typeFilter === id ? "border-[var(--tv-accent)] bg-[#2962ff1f] text-[var(--tv-text)] font-medium" : "border-[var(--tv-border)] text-[var(--tv-text-muted)]"}`}>{lbl}</button>
           ))}
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto divide-y divide-[var(--tv-border)]/50">
-        {loading && !filtered.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">正在聚合财报与分红日历...</div>
-          : !filtered.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">暂无匹配的日历事件</div>
+        {loading && !filtered.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">Loading earnings & dividend calendar...</div>
+          : !filtered.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">No matching calendar events</div>
           : filtered.map((g) => (
             <div key={g.date} className="p-2 space-y-1.5">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--tv-text-muted)]"><CalendarDays className="w-3.5 h-3.5 text-[var(--tv-accent)]" /><span className="font-mono">{g.date}</span></div>

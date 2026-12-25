@@ -26,8 +26,8 @@ function sampleBars(count = 160): Bar[] {
   return out;
 }
 
-describe("TradingView 功能对齐：新增画线、21 图表样式变换与 42 指标引擎", () => {
-  it("新增 15 种形态/波浪/循环/预测/成交量画线工具全部注册且计算准确", () => {
+describe("TradingView parity: drawings, 21 chart styles, and 42 indicators", () => {
+  it("registers all 15 new pattern/wave/cycle/forecast/volume drawing tools accurately", () => {
     const newTools = [
       "cypher_pattern", "triangle_pattern", "three_drives",
       "elliott_correction", "elliott_triangle", "elliott_double_combo", "elliott_triple_combo",
@@ -54,7 +54,7 @@ describe("TradingView 功能对齐：新增画线、21 图表样式变换与 42 
     expect(ghost[ghost.length - 1].close).toBeCloseTo(115, 4);
   });
 
-  it("5 种高阶图表样式变换输出严格递增时间戳", () => {
+  it("produces strictly increasing timestamps for 5 advanced chart styles", () => {
     const bars = sampleBars(150);
     const renko = toRenkoBars(bars);
     const lb = toLineBreakBars(bars);
@@ -78,7 +78,7 @@ describe("TradingView 功能对齐：新增画线、21 图表样式变换与 42 
     checkMono(rng.map((b) => b.ts));
   });
 
-  it("扩展指标库覆盖 42 种指标，全部 33 种新增指标均输出有限有效序列", () => {
+  it("covers 42 indicators with finite valid output for all 33 extended indicators", () => {
     expect(INDICATOR_CATALOG.length).toBe(42);
     const bars = sampleBars(160);
     const core = new Set<IndicatorKind>(["MA", "EMA", "BOLL", "VWAP", "VOL", "MACD", "RSI", "KDJ", "ATR"]);

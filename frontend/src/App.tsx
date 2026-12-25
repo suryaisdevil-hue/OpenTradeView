@@ -299,7 +299,7 @@ export default function App() {
   if (!authChecked) {
     return (
       <div className="h-app-screen w-full flex items-center justify-center bg-[var(--tv-bg)] text-xs text-[var(--tv-text-muted)]">
-        正在初始化 OpenTradeView 看盘终端...
+        Initializing OpenTradeView Terminal...
       </div>
     );
   }

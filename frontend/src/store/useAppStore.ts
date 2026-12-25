@@ -20,8 +20,8 @@ const COMPARE_COLORS = ["#f59e0b", "#a855f7", "#06b6d4", "#ec4899", "#22c55e"];
 const DEFAULT_SYMBOLS_POOL = ["AAPL", "NVDA", "TSLA", "SPY", "GC=F", "BTC-USD", "ETH-USD", "QQQ"];
 const SPLIT_COUNT_MAP: Record<SplitMode, number> = { "1": 1, "2h": 2, "2v": 2, "3": 3, "4": 4, "6": 6, "8": 8 };
 const DEFAULT_INDICATORS: IndicatorConfig[] = [
-  { id: "vol-default", kind: "VOL", name: "成交量 VOL", pane: "sub", visible: true, params: {} },
-  { id: "ma-default", kind: "MA", name: "移动平均线 MA", pane: "main", visible: true, params: { p1: 5, p2: 10, p3: 20, p4: 60 } },
+  { id: "vol-default", kind: "VOL", name: "Volume (VOL)", pane: "sub", visible: true, params: {} },
+  { id: "ma-default", kind: "MA", name: "Moving Average (MA)", pane: "main", visible: true, params: { p1: 5, p2: 10, p3: 20, p4: 60 } },
   { id: "macd-default", kind: "MACD", name: "MACD", pane: "sub", visible: true, params: { fast: 12, slow: 26, signal: 9 } },
 ];
 
@@ -218,7 +218,7 @@ export const useAppStore = create<AppState>((set, get) => {
   };
 
   return {
-    layoutId: "default", layoutName: "默认工作区", savedLayouts: [], splitMode: "1",
+    layoutId: "default", layoutName: "Default Workspace", savedLayouts: [], splitMode: "1",
     syncOptions: { symbol: false, interval: false, crosshair: true, timeRange: false },
     panes: [makePane("pane-1", "AAPL", "5m")], activePaneId: "pane-1",
     showSessionHighlight: true, timezone: "America/New_York", theme: "dark", colorScheme: "intl",
@@ -292,7 +292,7 @@ export const useAppStore = create<AppState>((set, get) => {
       try {
         const data = await api.getFundamentals(targetSymbol, targetPeriod);
         set(getActivePane(get())?.symbol === targetSymbol && get().fundamentalsPeriod === targetPeriod ? { fundamentals: data, fundamentalsLoading: false } : { fundamentalsLoading: false });
-      } catch (err) { set({ fundamentalsLoading: false, fundamentalsError: err instanceof Error ? err.message : "加载财务数据失败" }); }
+      } catch (err) { set({ fundamentalsLoading: false, fundamentalsError: err instanceof Error ? err.message : "Failed to load fundamentals" }); }
     },
     setFundamentalsPeriod: (fundamentalsPeriod) => { set({ fundamentalsPeriod }); const p = getActivePane(get()); if (p) void get().loadFundamentals(p.symbol, fundamentalsPeriod); },
 
@@ -339,7 +339,7 @@ export const useAppStore = create<AppState>((set, get) => {
     setActiveScriptId: (activeScriptId) => set({ activeScriptId }), setEditingInputsScriptId: (editingInputsScriptId) => set({ editingInputsScriptId }), setPineImportModalOpen: (pineImportModalOpen) => set({ pineImportModalOpen }),
     mountScript: async (scriptId, options) => {
       const pane = getActivePane(get()), saved = get().scripts.find((s) => s.id === scriptId);
-      const code = options?.code ?? saved?.code ?? "", name = options?.name ?? saved?.name ?? "Pine 脚本", inputs = options?.inputs ?? saved?.inputs ?? {};
+      const code = options?.code ?? saved?.code ?? "", name = options?.name ?? saved?.name ?? "Pine Script", inputs = options?.inputs ?? saved?.inputs ?? {};
       if (!code.trim()) return null;
       const existing = get().mountedScripts.find((m) => m.id === scriptId);
       const silent = Boolean(options?.silent && existing);
@@ -386,7 +386,7 @@ export const useAppStore = create<AppState>((set, get) => {
         return done;
       } catch (err) {
         if (!silent) {
-          set((s) => ({ mountedScripts: s.mountedScripts.map((m) => (m.id === scriptId ? { ...m, running: false, error: err instanceof Error ? err.message : "Pine 脚本编译或运行失败" } : m)) }));
+          set((s) => ({ mountedScripts: s.mountedScripts.map((m) => (m.id === scriptId ? { ...m, running: false, error: err instanceof Error ? err.message : "Pine script compile or runtime error" } : m)) }));
           throw err;
         }
         return get().mountedScripts.find((m) => m.id === scriptId) ?? null;
@@ -429,7 +429,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
     importPineFromFile: async (file) => {
       const cleaned = (await file.text()).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
-      const name = /^\s*(?:indicator|strategy|library)\s*\(\s*(?:title\s*=\s*)?(["'])([^"'\r\n]+)\1/m.exec(cleaned)?.[2]?.trim() || file.name.replace(/\.(pine|txt|pinescript)$/i, "") || "本地导入脚本";
+      const name = /^\s*(?:indicator|strategy|library)\s*\(\s*(?:title\s*=\s*)?(["'])([^"'\r\n]+)\1/m.exec(cleaned)?.[2]?.trim() || file.name.replace(/\.(pine|txt|pinescript)$/i, "") || "Imported Script";
       const created = await get().createScript(name, "pine", cleaned, { mounted: true, mount_order: get().mountedScripts.length });
       await get().mountScript(created.id, { code: created.code, name: created.name, persist: false });
       return created;
@@ -515,17 +515,17 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     loadIndicatorTemplates: async () => { try { set({ indicatorTemplates: await api.listIndicatorTemplates() }); } catch { /* ignore */ } },
-    saveIndicatorTemplate: async (name) => { const c = await api.createIndicatorTemplate(name, getActivePane(get())?.indicators ?? []); set((s) => ({ indicatorTemplates: [c, ...s.indicatorTemplates] })); get().showToast(`已保存指标模板「${c.name}」`); return c; },
+    saveIndicatorTemplate: async (name) => { const c = await api.createIndicatorTemplate(name, getActivePane(get())?.indicators ?? []); set((s) => ({ indicatorTemplates: [c, ...s.indicatorTemplates] })); get().showToast(`Saved indicator template "${c.name}"`); return c; },
     applyIndicatorTemplate: (id) => {
       const tpl = get().indicatorTemplates.find((t) => t.id === id); if (!tpl) return;
       patchActivePane((p) => ({ ...p, indicators: tpl.indicators.map((ind, idx) => ({ ...ind, id: `${ind.kind.toLowerCase()}-tpl-${Date.now()}-${idx}`, params: { ...ind.params } })) }));
-      get().showToast(`已应用指标模板「${tpl.name}」`);
+      get().showToast(`Applied indicator template "${tpl.name}"`);
     },
     deleteIndicatorTemplate: async (id) => {
       const tpl = get().indicatorTemplates.find((t) => t.id === id);
       await api.deleteIndicatorTemplate(id);
       set((s) => ({ indicatorTemplates: s.indicatorTemplates.filter((t) => t.id !== id) }));
-      get().showToast(tpl ? `已删除指标模板「${tpl.name}」` : "已删除指标模板");
+      get().showToast(tpl ? `Deleted indicator template "${tpl.name}"` : "Deleted indicator template");
     },
 
     loadPaperAccount: async () => { try { set({ paperSnapshot: await api.getPaperAccount() }); } catch { /* ignore */ } },
@@ -533,13 +533,13 @@ export const useAppStore = create<AppState>((set, get) => {
       set({ paperLoading: true });
       try {
         set({ paperSnapshot: await api.createPaperOrder(payload), paperLoading: false });
-        get().showToast(`${payload.symbol} ${payload.order_type === "limit" ? "挂限价单" : payload.side === "buy" ? "市价买入" : "市价卖出"} ${payload.qty} 股已提交`);
+        get().showToast(`${payload.symbol} ${payload.order_type === "limit" ? "limit" : payload.side === "buy" ? "market buy" : "market sell"} order (${payload.qty}) submitted`);
       } catch (err) { set({ paperLoading: false }); throw err; }
     },
-    cancelPaperOrder: async (orderId) => { set({ paperSnapshot: await api.cancelPaperOrder(orderId) }); get().showToast("已撤回限价挂单"); },
-    closePaperPosition: async (symbol, referencePrice) => { set({ paperSnapshot: await api.closePaperPosition(symbol, referencePrice) }); get().showToast(`已一键平仓 ${symbol}`); },
-    updatePaperPositionSlTp: async (symbol, payload) => { set({ paperSnapshot: await api.updatePaperPosition(symbol, payload) }); get().showToast(`已更新 ${symbol} 止损止盈`); },
-    resetPaperAccount: async (initialCash = 100000) => { set({ paperSnapshot: await api.resetPaperAccount(initialCash) }); get().showToast(`模拟盘已重置（初始 $${initialCash.toLocaleString()}）`); },
+    cancelPaperOrder: async (orderId) => { set({ paperSnapshot: await api.cancelPaperOrder(orderId) }); get().showToast("Limit order canceled"); },
+    closePaperPosition: async (symbol, referencePrice) => { set({ paperSnapshot: await api.closePaperPosition(symbol, referencePrice) }); get().showToast(`Closed ${symbol} position`); },
+    updatePaperPositionSlTp: async (symbol, payload) => { set({ paperSnapshot: await api.updatePaperPosition(symbol, payload) }); get().showToast(`Updated ${symbol} SL/TP`); },
+    resetPaperAccount: async (initialCash = 100000) => { set({ paperSnapshot: await api.resetPaperAccount(initialCash) }); get().showToast(`Paper account reset ($${initialCash.toLocaleString()})`); },
     requestChartScreenshot: (mode) => set({ screenshotRequest: { id: Date.now(), mode } }),
 
     setMobileSheet: (sheet) => {
@@ -576,20 +576,20 @@ export const useAppStore = create<AppState>((set, get) => {
       let cursor = 0;
       await Promise.all(Array.from({ length: Math.min(6, candidates.length) }, async () => { while (cursor < candidates.length) { try { get().upsertQuote(await api.getQuote(candidates[cursor++])); } catch { /* ignore */ } } }));
     },
-    addToWatchlist: async (symbol, name = "") => { const g = get().activeWatchlistGroupId; await api.addWatchlist(symbol, name, "自选", g && g !== "all" ? g : "default"); await get().loadWatchlist(); },
+    addToWatchlist: async (symbol, name = "") => { const g = get().activeWatchlistGroupId; await api.addWatchlist(symbol, name, "Watchlist", g && g !== "all" ? g : "default"); await get().loadWatchlist(); },
     removeFromWatchlist: async (symbol) => { await api.deleteWatchlist(symbol); set((s) => ({ watchlist: s.watchlist.filter((w) => w.symbol !== symbol) })); },
-    reorderWatchlist: async (nextList) => { const prev = get().watchlist; set({ watchlist: nextList }); try { await api.reorderWatchlist(nextList.map((w) => w.symbol)); } catch { set({ watchlist: prev }); get().showToast("保存自选排序失败，已恢复原顺序"); } },
+    reorderWatchlist: async (nextList) => { const prev = get().watchlist; set({ watchlist: nextList }); try { await api.reorderWatchlist(nextList.map((w) => w.symbol)); } catch { set({ watchlist: prev }); get().showToast("Failed to save watchlist order — reverted"); } },
     loadWatchlistGroups: async () => { try { set({ watchlistGroups: await api.listWatchlistGroups() }); } catch { /* ignore */ } },
-    createWatchlistGroup: async (name) => { const c = await api.createWatchlistGroup(name); await get().loadWatchlistGroups(); set({ activeWatchlistGroupId: c.id }); get().showToast(`已新建自选分组「${c.name}」`); return c; },
-    renameWatchlistGroup: async (id, name) => { await api.updateWatchlistGroup(id, name); await get().loadWatchlistGroups(); get().showToast(`已重命名分组为「${name}」`); },
-    deleteWatchlistGroup: async (id) => { await api.deleteWatchlistGroup(id); if (get().activeWatchlistGroupId === id) set({ activeWatchlistGroupId: "all" }); await Promise.all([get().loadWatchlistGroups(), get().loadWatchlist()]); get().showToast("已删除自定义分组，所属标的已归回默认分组"); },
+    createWatchlistGroup: async (name) => { const c = await api.createWatchlistGroup(name); await get().loadWatchlistGroups(); set({ activeWatchlistGroupId: c.id }); get().showToast(`Created watchlist group "${c.name}"`); return c; },
+    renameWatchlistGroup: async (id, name) => { await api.updateWatchlistGroup(id, name); await get().loadWatchlistGroups(); get().showToast(`Renamed group to "${name}"`); },
+    deleteWatchlistGroup: async (id) => { await api.deleteWatchlistGroup(id); if (get().activeWatchlistGroupId === id) set({ activeWatchlistGroupId: "all" }); await Promise.all([get().loadWatchlistGroups(), get().loadWatchlist()]); get().showToast("Deleted custom group — symbols moved to default"); },
     patchWatchlistItem: async (symbol, payload) => { const u = await api.patchWatchlistItem(symbol, payload); set((s) => ({ watchlist: s.watchlist.map((w) => (w.symbol === u.symbol ? u : w)) })); },
     setActiveWatchlistGroupId: (activeWatchlistGroupId) => set({ activeWatchlistGroupId }),
     setActiveFlagFilter: (activeFlagFilter) => set({ activeFlagFilter }),
     loadHeatmapPresets: async () => { try { set({ heatmapPresets: await api.listHeatmapPresets() }); } catch { /* ignore */ } },
-    createHeatmapPreset: async (name, symbols) => { const c = await api.createHeatmapPreset(name, symbols); await get().loadHeatmapPresets(); get().showToast(`已保存自定义云图「${c.name}」`); return c; },
-    updateHeatmapPreset: async (id, payload) => { const u = await api.updateHeatmapPreset(id, payload); await get().loadHeatmapPresets(); get().showToast(`已更新云图「${u.name}」`); return u; },
-    deleteHeatmapPreset: async (id) => { await api.deleteHeatmapPreset(id); await get().loadHeatmapPresets(); get().showToast("已删除自定义云图预设"); },
+    createHeatmapPreset: async (name, symbols) => { const c = await api.createHeatmapPreset(name, symbols); await get().loadHeatmapPresets(); get().showToast(`Saved custom heatmap "${c.name}"`); return c; },
+    updateHeatmapPreset: async (id, payload) => { const u = await api.updateHeatmapPreset(id, payload); await get().loadHeatmapPresets(); get().showToast(`Updated heatmap "${u.name}"`); return u; },
+    deleteHeatmapPreset: async (id) => { await api.deleteHeatmapPreset(id); await get().loadHeatmapPresets(); get().showToast("Deleted custom heatmap preset"); },
 
     loadPaneData: async (paneId, refresh = false) => {
       const pane = get().panes.find((p) => p.id === paneId); if (!pane) return;
@@ -611,7 +611,7 @@ export const useAppStore = create<AppState>((set, get) => {
         if (!get().eventsBySymbol[symbol]) void get().loadEvents(symbol);
       } catch (err) {
         if ((err instanceof DOMException && err.name === "AbortError") || paneReqSeq.get(paneId) !== seq) return;
-        patchPane(paneId, (p) => ({ ...p, barsLoading: false, barsError: err instanceof Error ? err.message : "加载 K 线失败" }));
+        patchPane(paneId, (p) => ({ ...p, barsLoading: false, barsError: err instanceof Error ? err.message : "Failed to load bars" }));
       }
     },
     loadOlderPaneBars: async (paneId) => {
@@ -868,8 +868,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
     saveCurrentLayout: async (id, name) => {
       const s = get();
-      const saved = await api.saveLayout(id || s.layoutId || "default", name || s.layoutName || "默认工作区", { splitMode: s.splitMode, syncOptions: s.syncOptions, activePaneId: s.activePaneId, panes: s.panes.map((p) => ({ id: p.id, symbol: p.symbol, interval: p.interval, sessionMode: p.sessionMode, chartStyle: p.chartStyle, indicators: p.indicators })) });
-      await get().loadLayoutsList(); set({ layoutId: saved.id, layoutName: saved.name }); get().showToast(`已保存布局「${saved.name}」`);
+      const saved = await api.saveLayout(id || s.layoutId || "default", name || s.layoutName || "Default Workspace", { splitMode: s.splitMode, syncOptions: s.syncOptions, activePaneId: s.activePaneId, panes: s.panes.map((p) => ({ id: p.id, symbol: p.symbol, interval: p.interval, sessionMode: p.sessionMode, chartStyle: p.chartStyle, indicators: p.indicators })) });
+      await get().loadLayoutsList(); set({ layoutId: saved.id, layoutName: saved.name }); get().showToast(`Saved layout "${saved.name}"`);
     },
     applyLayoutById: async (id, opts) => {
       const layout = await api.getLayout(id), cfg = layout.config;

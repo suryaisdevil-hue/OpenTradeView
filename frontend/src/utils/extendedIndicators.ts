@@ -201,8 +201,8 @@ export function computeIndicatorOutputs(
       const slopeH = (slice[hi2].high - slice[hi1].high) / Math.max(1, hi2 - hi1);
       const slopeL = (slice[lo2].low - slice[lo1].low) / Math.max(1, lo2 - lo1);
       return [
-        { label: "阻力趋势线", color: "#ef5350", lineWidth: 2, data: slice.slice(hi1).map((b, k) => ({ time: b.ts, value: slice[hi1].high + slopeH * k })) },
-        { label: "支撑趋势线", color: "#26a69a", lineWidth: 2, data: slice.slice(lo1).map((b, k) => ({ time: b.ts, value: slice[lo1].low + slopeL * k })) },
+        { label: "Resistance Trendline", color: "#ef5350", lineWidth: 2, data: slice.slice(hi1).map((b, k) => ({ time: b.ts, value: slice[hi1].high + slopeH * k })) },
+        { label: "Support Trendline", color: "#26a69a", lineWidth: 2, data: slice.slice(lo1).map((b, k) => ({ time: b.ts, value: slice[lo1].low + slopeL * k })) },
       ];
     }
     case "ZIGZAG": {

@@ -1,4 +1,4 @@
-"""行情检索、K 线、报价、基本面与缓存状态路由。"""
+"""Market search, bars, quotes, fundamentals, and cache status routes."""
 
 from typing import Literal
 
@@ -32,7 +32,7 @@ async def get_bars(
             limit=limit, before_ts=before_ts, refresh=refresh,
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"获取 {symbol} K线数据失败: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Failed to fetch bars for {symbol}: {exc}") from exc
 
     if before_ts is None and (streamer := getattr(request.app.state, "streamer", None)) is not None:
         sym = resp.symbol
@@ -58,7 +58,7 @@ async def get_quote(request: Request, symbol: str = Query(..., min_length=1, max
     try:
         quote = await request.app.state.provider.fetch_quote(symbol)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"获取 {symbol} 实时报价失败: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Failed to fetch quote for {symbol}: {exc}") from exc
     if streamer is not None:
         streamer.seed_quote(quote)
     return quote
@@ -69,7 +69,7 @@ async def get_summary(request: Request, symbol: str):
     try:
         summary = await request.app.state.provider.fetch_summary(symbol)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"获取 {symbol} 基本面摘要失败: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Failed to fetch summary for {symbol}: {exc}") from exc
     if not isinstance(summary, dict):
         return summary
     out = dict(summary)
@@ -94,7 +94,7 @@ async def get_events(request: Request, symbol: str):
     try:
         return await request.app.state.provider.fetch_events(symbol)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"获取 {symbol} 公司事件失败: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Failed to fetch events for {symbol}: {exc}") from exc
 
 
 @router.get("/fundamentals/{symbol}", response_model=FundamentalsResponse)
@@ -104,7 +104,7 @@ async def get_fundamentals(
     try:
         return await request.app.state.provider.fetch_fundamentals(symbol, period_type=period_type)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"获取 {symbol} 财务数据失败: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Failed to fetch financials for {symbol}: {exc}") from exc
 
 
 @router.get("/cache/status")

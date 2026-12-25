@@ -1,4 +1,4 @@
-"""应用配置模块。"""
+"""Application configuration module."""
 
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -7,7 +7,7 @@ DEFAULT_DB_PATH = str(Path(__file__).resolve().parents[2] / "data" / "openview.d
 
 
 class Settings(BaseSettings):
-    """OpenView 后端配置，支持通过环境变量或 .env 覆盖。"""
+    """OpenView backend configuration, overridable via environment variables or .env."""
 
     model_config = SettingsConfigDict(
         env_file=".env",

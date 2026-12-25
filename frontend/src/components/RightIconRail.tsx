@@ -7,16 +7,16 @@ import { useActivePane, useAppStore } from "../store/useAppStore";
 import type { RightPanelTab } from "../types/market";
 
 export const RIGHT_RAIL_ITEMS: Array<{ id: RightPanelTab; label: string; title: string; icon: typeof List }> = [
-  { id: "watchlist", label: "自选", title: "多分组自选列表与四色旗标", icon: List },
-  { id: "data_window", label: "数据", title: "数据窗口 (实时光标 OHLCV 与指标值)", icon: Database },
-  { id: "alerts", label: "警报", title: "24/7 告警监控中心抽屉", icon: Bell },
-  { id: "news", label: "新闻", title: "自选与当前标的聚合新闻流", icon: Newspaper },
-  { id: "calendar", label: "日历", title: "财报与除息日事件日历", icon: CalendarDays },
-  { id: "screener", label: "筛选", title: "市场筛选器与热门涨跌榜", icon: Filter },
-  { id: "notes", label: "笔记", title: "标的复盘交易笔记", icon: StickyNote },
-  { id: "heatmap", label: "云图", title: "大盘云图 (Treemap 矩形树图)", icon: LayoutGrid },
-  { id: "fundamentals", label: "财报", title: "财务三表与分析师评级", icon: BarChart3 },
-  { id: "objects", label: "对象", title: "画线与指标对象树", icon: Layers },
+  { id: "watchlist", label: "Watchlist", title: "Watchlist groups & color flags", icon: List },
+  { id: "data_window", label: "Data Window", title: "Live crosshair OHLCV & indicator values", icon: Database },
+  { id: "alerts", label: "Alerts", title: "24/7 alerts monitor drawer", icon: Bell },
+  { id: "news", label: "News", title: "News feed for watchlist & active symbol", icon: Newspaper },
+  { id: "calendar", label: "Calendar", title: "Earnings & ex-dividend calendar", icon: CalendarDays },
+  { id: "screener", label: "Screener", title: "Market screener & top movers", icon: Filter },
+  { id: "notes", label: "Notes", title: "Symbol trading journal & notes", icon: StickyNote },
+  { id: "heatmap", label: "Heatmap", title: "Market heatmap (Treemap)", icon: LayoutGrid },
+  { id: "fundamentals", label: "Financials", title: "Financial statements & analyst ratings", icon: BarChart3 },
+  { id: "objects", label: "Object Tree", title: "Drawings & indicators tree", icon: Layers },
 ];
 
 export function RightIconRail() {
@@ -31,7 +31,7 @@ export function RightIconRail() {
   const drawingCount = pane.drawings.length;
 
   return (
-    <nav aria-label="右侧工具图标栏" className="hidden lg:flex w-[42px] shrink-0 flex-col items-center justify-between py-1.5 border-l border-[var(--tv-border)] bg-[var(--tv-panel)] select-none z-30">
+    <nav aria-label="Right utility rail" className="hidden lg:flex w-[42px] shrink-0 flex-col items-center justify-between py-1.5 border-l border-[var(--tv-border)] bg-[var(--tv-panel)] select-none z-30">
       <div className="flex flex-col items-center gap-1 w-full px-1">
         {RIGHT_RAIL_ITEMS.map((item) => {
           const active = rightDrawerOpen && rightPanelTab === item.id;
@@ -60,7 +60,7 @@ export function RightIconRail() {
       <div className="flex flex-col items-center gap-1 w-full px-1 pt-2 border-t border-[var(--tv-border)]/70">
         <button
           onClick={() => setHeatmapFullscreen(true)}
-          aria-label="全屏大盘云图"
+          aria-label="Fullscreen Market Heatmap"
           className="group relative w-8 h-8 rounded flex items-center justify-center text-[#26a69a] hover:bg-[var(--tv-panel-hover)] cursor-pointer transition"
         >
           <Maximize2 className="w-4 h-4" />
@@ -68,13 +68,13 @@ export function RightIconRail() {
             role="tooltip"
             className="pointer-events-none absolute right-full mr-2 top-1/2 -translate-y-1/2 z-50 px-2.5 py-1.5 rounded-md border border-[var(--tv-border)] bg-[var(--tv-panel)]/95 text-[11px] text-[var(--tv-text)] shadow-xl whitespace-nowrap opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-all duration-100"
           >
-            <strong className="font-semibold text-[#26a69a]">全屏云图</strong>
-            <span className="text-[var(--tv-text-muted)]"> · 打开全屏大盘云图工作区</span>
+            <strong className="font-semibold text-[#26a69a]">Fullscreen Heatmap</strong>
+            <span className="text-[var(--tv-text-muted)]"> · Open fullscreen market heatmap workspace</span>
           </span>
         </button>
         <button
           onClick={() => setRightDrawerOpen(!rightDrawerOpen)}
-          aria-label={rightDrawerOpen ? "收起右侧抽屉" : "展开右侧抽屉"}
+          aria-label={rightDrawerOpen ? "Collapse right panel" : "Expand right panel"}
           data-testid="right-drawer-toggle"
           className="group relative w-8 h-8 rounded flex items-center justify-center text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] hover:bg-[var(--tv-panel-hover)] cursor-pointer transition"
         >
@@ -83,8 +83,8 @@ export function RightIconRail() {
             role="tooltip"
             className="pointer-events-none absolute right-full mr-2 top-1/2 -translate-y-1/2 z-50 px-2.5 py-1.5 rounded-md border border-[var(--tv-border)] bg-[var(--tv-panel)]/95 text-[11px] text-[var(--tv-text)] shadow-xl whitespace-nowrap opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 transition-all duration-100"
           >
-            <strong className="font-semibold text-[var(--tv-text)]">{rightDrawerOpen ? "收起面板" : "展开面板"}</strong>
-            <span className="text-[var(--tv-text-muted)]"> · {rightDrawerOpen ? "收起右侧功能抽屉" : "展开右侧功能抽屉"}</span>
+            <strong className="font-semibold text-[var(--tv-text)]">{rightDrawerOpen ? "Collapse Panel" : "Expand Panel"}</strong>
+            <span className="text-[var(--tv-text-muted)]"> · {rightDrawerOpen ? "Hide right drawer" : "Show right drawer"}</span>
           </span>
         </button>
       </div>

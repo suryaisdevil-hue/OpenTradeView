@@ -1,4 +1,4 @@
-"""带容量上限（LRU）与 TTL 的有界内存缓存，防止长期运行内存泄漏。"""
+"""Bounded in-memory cache with LRU capacity cap and TTL to prevent unbounded growth."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ V = TypeVar("V")
 
 
 class TTLCache(Generic[K, V]):
-    """轻量 LRU + TTL 有界字典缓存。"""
+    """Lightweight bounded LRU + TTL dictionary cache."""
 
     def __init__(self, maxsize: int = 512, default_ttl: float = 120.0) -> None:
         self._maxsize = max(1, int(maxsize))

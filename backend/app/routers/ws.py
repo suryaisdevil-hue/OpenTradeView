@@ -1,4 +1,4 @@
-"""WebSocket 实时行情订阅路由。"""
+"""WebSocket real-time market data subscription routes."""
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 

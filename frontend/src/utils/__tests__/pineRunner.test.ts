@@ -31,12 +31,12 @@ function makeSyntheticBars(count = 120, stepSec = 3600): Bar[] {
   return out;
 }
 
-describe("PineTS 脚本引擎运行器（M4 + M6）", () => {
-  it("可执行 Pine v5 指标并输出叠加曲线", async () => {
+describe("PineTS script runner (M4 + M6)", () => {
+  it("executes Pine v5 indicator and emits overlay plots", async () => {
     const bars = makeSyntheticBars(60, 86400);
     const code = `
 //@version=5
-indicator("双EMA", overlay=true)
+indicator("Dual EMA", overlay=true)
 e1 = ta.ema(close, 5)
 e2 = ta.ema(close, 15)
 plot(e1, title="EMA5", color=color.orange)
@@ -49,7 +49,7 @@ plot(e2, title="EMA15", color=color.blue)
     expect(Number(res.plots[0].data[0].time)).toBeLessThan(2e10);
   });
 
-  it("可执行 Pine v5 策略并产出买卖点标记与绩效指标", async () => {
+  it("executes Pine v5 strategy and produces trade markers and metrics", async () => {
     const bars = makeSyntheticBars(80, 86400);
     const code = `
 //@version=5
@@ -70,7 +70,7 @@ if ta.crossunder(fast, slow)
     expect(res.equityCurve.length).toBe(80);
   });
 
-  it("M6: 可解析分组 input.*、request.security 多周期注入及全部图形对象与 9 宫格表格", async () => {
+  it("M6: parses grouped input.*, request.security HTF data, drawing objects, and 9-grid tables", async () => {
     const bars1h = makeSyntheticBars(160, 3600);
     const bars4h = aggregateBarsByMinutes(bars1h, 240);
 
@@ -146,13 +146,13 @@ if barstate.islast and dashMode == "Both"
     expect(htfPlot?.display).toBe("data_window");
   });
 
-  it("M6: 错误诊断能提取精确行号与周期映射正确", () => {
+  it("M6: extracts exact line number in error diagnostics and maps timeframes", () => {
     expect(mapPineTimeframeToOpenView("240")).toEqual({ interval: "4h", minutes: 240 });
     expect(mapPineTimeframeToOpenView("D")).toEqual({ interval: "1d", minutes: 1440 });
     const badCode = `//@version=5\nindicator("Err")\nx = unknown_fn(close`;
     const errInfo = formatPineError(new Error("Syntax error at line 3"), badCode);
     expect(errInfo.line).toBe(3);
-    expect(errInfo.message).toContain("第 3 行");
+    expect(errInfo.message).toContain("Line 3");
     expect(errInfo.snippet).toContain("unknown_fn");
   });
 });

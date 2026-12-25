@@ -1,4 +1,4 @@
-"""欧易量化预设标的包、1~50x 动态杠杆、状态机过滤、资金费率模拟、O(N) 向量化回测与 Walk-Forward 验证。"""
+"""OKX quant preset baskets, 1-50x dynamic leverage, regime filter, funding simulation, O(N) vectorized backtest, and walk-forward validation."""
 
 from __future__ import annotations
 
@@ -31,22 +31,22 @@ from app.services.okx_trader import quantize_size
 PRESET_BASKETS: list[QuantPresetBasketModel] = [
     QuantPresetBasketModel(
         id="balanced_allstar",
-        name="均衡全明星组合",
-        description="美股 NVDA/QQQ/TSLA 搭配 SOL/ETH/BTC，10 美金下单门槛最低、模拟盘与实盘兼容性最好",
+        name="Balanced All-Star Basket",
+        description="US tech (NVDA/QQQ/TSLA) paired with SOL/ETH/BTC. Lowest $10 order minimum with best sim/live compatibility.",
         spot_symbols=["XNVDA-USDT", "XQQQ-USDT", "XTSLA-USDT", "SOL-USDT", "ETH-USDT", "BTC-USDT"],
         swap_symbols=["NVDA-USDT-SWAP", "QQQ-USDT-SWAP", "TSLA-USDT-SWAP", "SOL-USDT-SWAP", "ETH-USDT-SWAP", "BTC-USDT-SWAP"],
     ),
     QuantPresetBasketModel(
         id="us_tech_core",
-        name="美股科技主力组合",
-        description="聚焦英伟达、特斯拉、苹果、Meta、纳指 QQQ 与标普 SPY，仅配 BTC 作避险轮动",
+        name="US Tech Core Basket",
+        description="Focused on NVDA, TSLA, AAPL, META, QQQ, and SPY with BTC for risk-off rotation.",
         spot_symbols=["XNVDA-USDT", "XTSLA-USDT", "XAAPL-USDT", "XMETA-USDT", "XQQQ-USDT", "XSPY-USDT", "BTC-USDT"],
         swap_symbols=["NVDA-USDT-SWAP", "TSLA-USDT-SWAP", "AAPL-USDT-SWAP", "META-USDT-SWAP", "QQQ-USDT-SWAP", "SPY-USDT-SWAP", "BTC-USDT-SWAP"],
     ),
     QuantPresetBasketModel(
         id="high_beta_hot",
-        name="高波动热门组合",
-        description="专盯 TSLA、MSTR、COIN、NVDA 搭配 SOL、DOGE，弹性大、波段与网格触发最频繁",
+        name="High-Beta Momentum Basket",
+        description="Targets TSLA, MSTR, COIN, NVDA alongside SOL and DOGE for high volatility and frequent swing/grid triggers.",
         spot_symbols=["XTSLA-USDT", "XMSTR-USDT", "XCOIN-USDT", "XNVDA-USDT", "SOL-USDT", "DOGE-USDT"],
         swap_symbols=["TSLA-USDT-SWAP", "MSTR-USDT-SWAP", "COIN-USDT-SWAP", "NVDA-USDT-SWAP", "SOL-USDT-SWAP", "DOGE-USDT-SWAP"],
     ),
@@ -62,7 +62,7 @@ def get_preset_basket(basket_id: str) -> QuantPresetBasketModel | None:
 
 @dataclass(frozen=True, slots=True)
 class SizingResult:
-    """动态杠杆与下单数量算仓结果。"""
+    """Dynamic leverage and position sizing result."""
 
     leverage: int
     margin_usdt: float
@@ -87,9 +87,9 @@ def compute_dynamic_sizing(
     ct_val: float = 1.0,
     alloc_fraction: float = 0.85,
 ) -> SizingResult:
-    """计算 1~50x 动态杠杆与规整下单数量。"""
+    """Compute 1-50x dynamic leverage and lot-rounded order size."""
     if budget_usdt <= 0 or price <= 0 or ct_val <= 0:
-        return SizingResult(1, 0.0, 0.0, 0.0, "预算或价格无效")
+        return SizingResult(1, 0.0, 0.0, 0.0, "Invalid budget or price")
 
     eff_alloc = max(0.05, min(0.95, float(alloc_fraction)))
     usable_margin = budget_usdt * eff_alloc
@@ -144,7 +144,7 @@ def compute_dynamic_sizing(
                 margin_usdt=round(margin, 4),
                 notional_usdt=round(notional, 4),
                 qty=0.0,
-                rejected_reason=f"可用预算 {usable_margin:.2f} USDT 不足以支撑最小下单门槛（需保证金 {min_req_margin:.2f} USDT）",
+                rejected_reason=f"Available budget {usable_margin:.2f} USDT is below minimum margin ({min_req_margin:.2f} USDT)",
             )
     else:
         notional = q_sz * unit_notional
@@ -159,7 +159,7 @@ def compute_dynamic_sizing(
 
 
 # ----------------------------------------------------------------------
-# O(N) 向量化技术指标与行情状态机
+# O(N) vectorized technical indicators and market regime classifier
 # ----------------------------------------------------------------------
 
 
@@ -312,7 +312,7 @@ def _adx_series(highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, period:
     return np.asarray(adx_out, dtype=np.float64)
 
 
-# 状态编码：0=ranging, 1=trend_up, 2=trend_down, 3=volatile_shock
+# Regime codes: 0=ranging, 1=trend_up, 2=trend_down, 3=volatile_shock
 _REGIME_NAMES: dict[int, Literal["ranging", "trend_up", "trend_down", "volatile_shock"]] = {
     0: "ranging",
     1: "trend_up",
@@ -326,7 +326,7 @@ def compute_regime_arrays(
     lows: np.ndarray,
     closes: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """向量化识别行情状态：震荡(0)、多头单边(1)、空头单边(2)、极端放量暴动(3)。"""
+    """Vectorized market regime classification: ranging(0), trend_up(1), trend_down(2), volatile_shock(3)."""
     n = len(closes)
     if n == 0:
         return np.empty(0, dtype=np.int8), np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
@@ -352,7 +352,7 @@ def compute_regime_arrays(
 def classify_market_regime(
     bars: list[BarModel],
 ) -> tuple[Literal["ranging", "trend_up", "trend_down", "volatile_shock"], float]:
-    """根据近期 K 线判定当前市场状态与 ADX 强度（供实盘巡检与状态机过滤共用）。"""
+    """Classify current market regime and ADX strength from recent bars (shared by live loop and filter)."""
     if len(bars) < 20:
         return "ranging", 20.0
     win = bars[-min(len(bars), 200) :]
@@ -364,7 +364,7 @@ def classify_market_regime(
 
 
 def recommend_grid_range(bars: list[BarModel], grid_count: int = 8) -> dict[str, Any]:
-    """根据近期 K 线波幅与均价自动推荐合理的网格上下边界与每格价格。"""
+    """Auto-recommend grid lower/upper bounds and levels from recent volatility and price percentiles."""
     if not bars or len(bars) < 10:
         last_px = float(bars[-1].close) if bars else 100.0
         lower = round(last_px * 0.90, 4)
@@ -396,7 +396,7 @@ def recommend_grid_range_arrays(
     closes: np.ndarray,
     grid_count: int = 8,
 ) -> dict[str, Any]:
-    """NumPy 数组版网格推荐上下界。"""
+    """NumPy-array implementation of grid range recommendation."""
     n = len(closes)
     if n < 10:
         last_px = float(closes[-1]) if n else 100.0
@@ -434,7 +434,7 @@ def recommend_grid_range_arrays(
 
 @dataclass(frozen=True, slots=True)
 class TrendSignal:
-    """顺势突破策略单步信号（回测与实盘同源）。"""
+    """Single-step trend breakout signal (shared by backtest and live execution)."""
 
     action: Literal["hold", "open_long", "open_short", "close", "update_sl"]
     direction: Literal["long", "short", "none"]
@@ -455,7 +455,7 @@ def evaluate_trend_breakout_signal(
     params: dict[str, Any] | None = None,
     regime_filter: bool = False,
 ) -> TrendSignal:
-    """评估顺势突破 + 自动移动止盈止损策略信号。"""
+    """Evaluate trend breakout + ATR trailing stop-loss signal."""
     cfg = params or {}
     fast_ema_p = max(3, int(cfg.get("fast_ema", 9)))
     slow_ema_p = max(fast_ema_p + 2, int(cfg.get("slow_ema", 21)))
@@ -467,7 +467,7 @@ def evaluate_trend_breakout_signal(
     min_bars = max(slow_ema_p + 3, breakout_p + 2, atr_p + 2)
 
     if len(bars) < min_bars:
-        return TrendSignal("hold", "none", current_stop_loss, None, 0.02, 0.0, "K 线样本不足")
+        return TrendSignal("hold", "none", current_stop_loss, None, 0.02, 0.0, "Insufficient bar history")
 
     closes = np.asarray([float(b.close) for b in bars], dtype=np.float64)
     highs = np.asarray([float(b.high) for b in bars], dtype=np.float64)
@@ -491,24 +491,24 @@ def evaluate_trend_breakout_signal(
         trail_sl = best_high - trail_atr_mult * last_atr
         new_sl = max(float(current_stop_loss or 0.0), trail_sl)
         if current_stop_loss and last_close <= current_stop_loss:
-            return TrendSignal("close", "long", current_stop_loss, None, 0.02, 0.5, f"多头触及移动止损 {current_stop_loss:.4f}")
+            return TrendSignal("close", "long", current_stop_loss, None, 0.02, 0.5, f"Long hit trailing stop {current_stop_loss:.4f}")
         if ema_fast[-1] < ema_slow[-1] and last_close < ema_slow[-1]:
-            return TrendSignal("close", "long", new_sl, None, 0.02, 0.5, "快慢均线死叉，多头趋势结束平仓")
+            return TrendSignal("close", "long", new_sl, None, 0.02, 0.5, "EMA bearish cross; closing long position")
         if current_stop_loss is None or new_sl > current_stop_loss * 1.0015:
-            return TrendSignal("update_sl", "long", round(new_sl, 6), None, max(0.005, (last_close - new_sl) / last_close), 0.5, f"多头盈利，止损上移至 {new_sl:.4f}")
-        return TrendSignal("hold", "long", current_stop_loss, None, 0.02, 0.5, "多头趋势保持中")
+            return TrendSignal("update_sl", "long", round(new_sl, 6), None, max(0.005, (last_close - new_sl) / last_close), 0.5, f"Long in profit; trailing stop raised to {new_sl:.4f}")
+        return TrendSignal("hold", "long", current_stop_loss, None, 0.02, 0.5, "Long trend intact")
 
     if current_side == "short":
         best_low = min(float(peak_price or last_close), float(lows[-1]), last_close)
         trail_sl = best_low + trail_atr_mult * last_atr
         new_sl = min(float(current_stop_loss), trail_sl) if current_stop_loss else trail_sl
         if current_stop_loss and last_close >= current_stop_loss:
-            return TrendSignal("close", "short", current_stop_loss, None, 0.02, 0.5, f"空头触及移动止损 {current_stop_loss:.4f}")
+            return TrendSignal("close", "short", current_stop_loss, None, 0.02, 0.5, f"Short hit trailing stop {current_stop_loss:.4f}")
         if ema_fast[-1] > ema_slow[-1] and last_close > ema_slow[-1]:
-            return TrendSignal("close", "short", new_sl, None, 0.02, 0.5, "快慢均线金叉，空头趋势结束平仓")
+            return TrendSignal("close", "short", new_sl, None, 0.02, 0.5, "EMA bullish cross; closing short position")
         if current_stop_loss is None or new_sl < current_stop_loss * 0.9985:
-            return TrendSignal("update_sl", "short", round(new_sl, 6), None, max(0.005, (new_sl - last_close) / last_close), 0.5, f"空头盈利，止损下移至 {new_sl:.4f}")
-        return TrendSignal("hold", "short", current_stop_loss, None, 0.02, 0.5, "空头趋势保持中")
+            return TrendSignal("update_sl", "short", round(new_sl, 6), None, max(0.005, (new_sl - last_close) / last_close), 0.5, f"Short in profit; trailing stop lowered to {new_sl:.4f}")
+        return TrendSignal("hold", "short", current_stop_loss, None, 0.02, 0.5, "Short trend intact")
 
     bull_cross = ema_fast[-2] <= ema_slow[-2] and ema_fast[-1] > ema_slow[-1]
     bear_cross = ema_fast[-2] >= ema_slow[-2] and ema_fast[-1] < ema_slow[-1]
@@ -524,7 +524,7 @@ def evaluate_trend_breakout_signal(
         cur_reg = int(reg_arr[-1])
         cur_ema50 = float(ema50_arr[-1])
         if cur_adx < 18.0 or cur_reg == 3:
-            return TrendSignal("hold", "none", None, None, 0.02, 0.0, f"行情状态机过滤：ADX={cur_adx:.1f} 震荡或极端暴动，观望避险")
+            return TrendSignal("hold", "none", None, None, 0.02, 0.0, f"Regime filter: ADX={cur_adx:.1f} ranging or volatile shock; staying flat")
         reg_ok_long = last_close >= cur_ema50
         reg_ok_short = last_close <= cur_ema50
 
@@ -543,7 +543,7 @@ def evaluate_trend_breakout_signal(
             take_profit=round(tp, 6),
             stop_distance_pct=dist,
             signal_strength=round(strength, 3),
-            reason=f"顺势多头突破（EMA{fast_ema_p}>{slow_ema_p}, RSI={rsi[-1]:.1f}, 量比={vol_ratio:.2f}）",
+            reason=f"Bullish breakout (EMA{fast_ema_p}>{slow_ema_p}, RSI={rsi[-1]:.1f}, VolRatio={vol_ratio:.2f})",
         )
 
     if reg_ok_short and allow_short and trend_down and (last_close < prev_low or bear_cross) and rsi[-1] > 22.0:
@@ -561,15 +561,15 @@ def evaluate_trend_breakout_signal(
             take_profit=round(tp, 6),
             stop_distance_pct=dist,
             signal_strength=round(strength, 3),
-            reason=f"顺势空头破位（EMA{fast_ema_p}<{slow_ema_p}, RSI={rsi[-1]:.1f}, 量比={vol_ratio:.2f}）",
+            reason=f"Bearish breakdown (EMA{fast_ema_p}<{slow_ema_p}, RSI={rsi[-1]:.1f}, VolRatio={vol_ratio:.2f})",
         )
 
-    return TrendSignal("hold", "none", None, None, 0.02, 0.0, "等待均线与突破共振信号")
+    return TrendSignal("hold", "none", None, None, 0.02, 0.0, "Waiting for EMA and breakout confluence")
 
 
 @dataclass(frozen=True, slots=True)
 class RotationSignal:
-    """美股+币圈强弱轮动打分与持仓决策。"""
+    """Cross-asset momentum rotation scoring and target selection."""
 
     target_symbols: list[str]
     scores: dict[str, float]
@@ -582,7 +582,7 @@ def evaluate_momentum_rotation(
     *,
     params: dict[str, Any] | None = None,
 ) -> RotationSignal:
-    """评估一篮子美股与加密货币的相对强弱，全弱时退回 USDT 避险。"""
+    """Score relative momentum across a US equity + crypto basket; rotates to USDT cash when all weak."""
     cfg = params or {}
     fast_lb = max(3, int(cfg.get("fast_lookback", 12)))
     slow_lb = max(fast_lb + 4, int(cfg.get("slow_lookback", 36)))
@@ -617,19 +617,19 @@ def evaluate_momentum_rotation(
             target_symbols=[],
             scores=scores,
             cash_hedge=True,
-            reason="全篮子均低于趋势均线或动量不足，空仓持有 USDT 避险",
+            reason="All assets below trend EMA or weak momentum; holding USDT cash",
         )
     best_str = ", ".join(f"{s}({scores[s]:+.2f}%)" for s in targets)
     return RotationSignal(
         target_symbols=targets,
         scores=scores,
         cash_hedge=False,
-        reason=f"强弱轮动锁定强势标的: {best_str}",
+        reason=f"Rotation targeting top momentum: {best_str}",
     )
 
 
 # ----------------------------------------------------------------------
-# O(N) 向量化净值曲线采样、指标评估与多标的回测核心
+# O(N) equity curve sampling, metrics, and multi-symbol backtest core
 # ----------------------------------------------------------------------
 
 
@@ -654,12 +654,12 @@ def _downsample_equity_arrays(ts_list: list[int], eq_list: list[float], max_poin
 
 
 def norm_cdf(x: float) -> float:
-    """标准正态分布累计分布函数 Φ(x)。"""
+    """Standard normal CDF Phi(x)."""
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
 def norm_ppf(p: float) -> float:
-    """标准正态分布逆累计分布函数（Acklam 有理近似，误差 < 1.15e-9）。"""
+    """Inverse standard normal CDF (Acklam rational approximation, error < 1.15e-9)."""
     p = min(1.0 - 1e-12, max(1e-12, float(p)))
     a = (
         -3.969683028665376e01,
@@ -710,16 +710,16 @@ def compute_overfit_gate(
     profit_factor: float,
     n_trials: int = 1,
 ) -> tuple[float, float, BacktestGateModel]:
-    """计算 Sharpe t-stat、Deflated Sharpe Ratio (DSR) 及 5 项防过拟合门禁。"""
+    """Compute Sharpe t-stat, Deflated Sharpe Ratio (DSR), and the 5-check overfit gate."""
     n_trials_eff = max(1, int(n_trials))
     n = int(len(rets))
     if n < 5:
         checks = [
             BacktestGateCheckModel(name="Sharpe t-stat", passed=False, value="0.00", threshold=">= 3.00", severity="fail"),
-            BacktestGateCheckModel(name="DSR 置信度", passed=False, value="0.0%", threshold=">= 95.0%", severity="fail"),
-            BacktestGateCheckModel(name="交易样本量", passed=False, value=f"{total_trades} 笔", threshold=">= 100 笔", severity="fail"),
-            BacktestGateCheckModel(name="盈亏比 PF", passed=False, value=f"{profit_factor:.2f}", threshold=">= 1.20", severity="fail"),
-            BacktestGateCheckModel(name="最大回撤", passed=max_drawdown_pct <= 25.0, value=f"{max_drawdown_pct:.1f}%", threshold="<= 25.0%", severity="pass" if max_drawdown_pct <= 25.0 else "fail"),
+            BacktestGateCheckModel(name="DSR Confidence", passed=False, value="0.0%", threshold=">= 95.0%", severity="fail"),
+            BacktestGateCheckModel(name="Trade Count", passed=False, value=f"{total_trades}", threshold=">= 100", severity="fail"),
+            BacktestGateCheckModel(name="Profit Factor", passed=False, value=f"{profit_factor:.2f}", threshold=">= 1.20", severity="fail"),
+            BacktestGateCheckModel(name="Max Drawdown", passed=max_drawdown_pct <= 25.0, value=f"{max_drawdown_pct:.1f}%", threshold="<= 25.0%", severity="pass" if max_drawdown_pct <= 25.0 else "fail"),
         ]
         return 0.0, 0.0, BacktestGateModel(
             passed=False,
@@ -727,7 +727,7 @@ def compute_overfit_gate(
             sharpe_t_stat=0.0,
             deflated_sharpe_prob=0.0,
             n_trials=n_trials_eff,
-            summary="K 线样本数不足 5 根，无法进行有效统计检验",
+            summary="Fewer than 5 bars; insufficient sample for statistical testing",
             checks=checks,
         )
 
@@ -768,22 +768,22 @@ def compute_overfit_gate(
 
     checks = [
         BacktestGateCheckModel(name="Sharpe t-stat", passed=(t_sev == "pass"), value=f"{t_stat:.2f}", threshold=">= 3.00", severity=t_sev),
-        BacktestGateCheckModel(name="DSR 置信度", passed=(dsr_sev == "pass"), value=f"{dsr_prob * 100:.1f}%", threshold=">= 95.0%", severity=dsr_sev),
-        BacktestGateCheckModel(name="交易样本量", passed=(tr_sev == "pass"), value=f"{total_trades} 笔", threshold=">= 100 笔", severity=tr_sev),
-        BacktestGateCheckModel(name="盈亏比 PF", passed=(pf_sev == "pass"), value=f"{profit_factor:.2f}", threshold=">= 1.20", severity=pf_sev),
-        BacktestGateCheckModel(name="最大回撤", passed=(dd_sev == "pass"), value=f"{max_drawdown_pct:.1f}%", threshold="<= 25.0%", severity=dd_sev),
+        BacktestGateCheckModel(name="DSR Confidence", passed=(dsr_sev == "pass"), value=f"{dsr_prob * 100:.1f}%", threshold=">= 95.0%", severity=dsr_sev),
+        BacktestGateCheckModel(name="Trade Count", passed=(tr_sev == "pass"), value=f"{total_trades}", threshold=">= 100", severity=tr_sev),
+        BacktestGateCheckModel(name="Profit Factor", passed=(pf_sev == "pass"), value=f"{profit_factor:.2f}", threshold=">= 1.20", severity=pf_sev),
+        BacktestGateCheckModel(name="Max Drawdown", passed=(dd_sev == "pass"), value=f"{max_drawdown_pct:.1f}%", threshold="<= 25.0%", severity=dd_sev),
     ]
     fail_cnt = sum(1 for c in checks if c.severity == "fail")
     warn_cnt = sum(1 for c in checks if c.severity == "warn")
     if fail_cnt == 0 and warn_cnt <= 1:
         grade: Literal["PASS", "WARN", "FAIL"] = "PASS"
-        summary = f"通过防过拟合门禁（t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, 试错 N={n_trials_eff}），具备统计显著性"
+        summary = f"Passed overfit gate (t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, trials N={n_trials_eff}) — statistically significant"
     elif fail_cnt <= 1 and t_stat > 0 and dsr_prob >= 0.50:
         grade = "WARN"
-        summary = f"部分指标处于边缘区间（t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, 试错 N={n_trials_eff}），建议扩大周期或样本后再实盘"
+        summary = f"Borderline metrics (t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, trials N={n_trials_eff}) — expand horizon/sample before live trading"
     else:
         grade = "FAIL"
-        summary = f"未通过防过拟合门禁（t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, 试错 N={n_trials_eff}），存在噪声/多重试错过拟合风险"
+        summary = f"Failed overfit gate (t={t_stat:.2f}, DSR={dsr_prob*100:.1f}%, trials N={n_trials_eff}) — high noise / multiple-testing overfit risk"
 
     return round(t_stat, 2), round(dsr_prob, 4), BacktestGateModel(
         passed=(grade == "PASS"),
@@ -810,7 +810,7 @@ def _compute_backtest_metrics_arrays(
     final_eq = float(eq_vals[-1])
     total_ret = ((final_eq - initial_cash) / initial_cash * 100.0) if initial_cash > 0 else 0.0
 
-    # 向量化最大回撤
+    # Vectorized max drawdown
     peaks = np.maximum.accumulate(np.maximum(initial_cash, eq_vals))
     dd_arr = (peaks - eq_vals) / np.maximum(peaks, 1e-8) * 100.0
     max_dd = float(np.max(dd_arr)) if n > 0 else 0.0
@@ -863,7 +863,7 @@ def _compute_backtest_metrics_arrays(
 
 
 def bars_to_arrays(bars: list[BarModel]) -> dict[str, np.ndarray]:
-    """将 BarModel 列表转换为供高速回测使用的 NumPy 数组字典。"""
+    """Convert a list of BarModel objects into a dict of NumPy arrays for fast backtesting."""
     if not bars:
         return {
             "ts": np.empty(0, dtype=np.int64),
@@ -888,7 +888,7 @@ def _slice_arrays_window(
     start_ts: int,
     end_ts: int,
 ) -> dict[str, dict[str, np.ndarray]]:
-    """使用二分查找切片截取 [start_ts, end_ts] 数组子视图（零拷贝视图）。"""
+    """Slice zero-copy array views for [start_ts, end_ts] via binary search."""
     out: dict[str, dict[str, np.ndarray]] = {}
     for sym, arrs in arrays_by_symbol.items():
         ts = arrs["ts"]
@@ -906,7 +906,7 @@ def _precompute_symbol_indicators(
     strategy_type: str,
     params: dict[str, Any],
 ) -> dict[str, Any]:
-    """O(N) 一次性预计算整段 K 线指标，避免在回测主循环重复切片重算。"""
+    """Precompute full-series indicators in O(N) to avoid slicing inside the backtest loop."""
     ts = arrs["ts"]
     hi = arrs["high"]
     lo = arrs["low"]
@@ -986,7 +986,7 @@ def _build_funding_lookup(
     out: dict[int, float] = {}
     for k, v in raw_rates.items():
         ts = int(k)
-        # 对齐到最近的 8 小时整点或保留原键
+        # Align to nearest 8h boundary while preserving exact key
         aligned = int(round(ts / 28800.0) * 28800)
         out[aligned] = float(v)
         out[ts] = float(v)
@@ -1001,7 +1001,7 @@ def run_quant_backtest_arrays(
     n_trials: int = 1,
 ) -> QuantBacktestResponse:
     """
-    O(N) 高性能向量化回测引擎（支持 1~10 年 5m 百万级 K 线 + Maker 挂单 + 8h 资金费率 + 状态机保护）。
+    O(N) vectorized backtest engine (multi-year 5m bars, maker limit orders, 8h funding rates, regime filter).
     """
     warnings: list[str] = []
     raw_symbols = [s.strip().upper() for s in req.symbols if s.strip()]
@@ -1019,7 +1019,7 @@ def run_quant_backtest_arrays(
 
     symbols = [s for s in raw_symbols if s in trimmed]
     if not symbols:
-        raise ValueError("所选标的在指定时间段内均无有效历史 K 线数据，无法回测")
+        raise ValueError("No valid historical bars found for the selected symbols and time range")
 
     rules = rules_by_symbol or {}
     default_rule_map: dict[str, QuantInstrumentRuleModel] = {}
@@ -1045,7 +1045,7 @@ def run_quant_backtest_arrays(
         max_possible_notional = req.budget_usdt * (1 if r.inst_type == "SPOT" else min(req.max_leverage, r.max_lever, 50))
         if min_notional > max_possible_notional:
             warnings.append(
-                f"{sym} 最小一单门槛约 {min_notional:.2f} USDT，当前 {req.budget_usdt:.2f} USDT 预算可能无法触发开仓"
+                f"{sym} minimum order notional is ~{min_notional:.2f} USDT; current budget {req.budget_usdt:.2f} USDT may be too small to trade"
             )
 
     is_maker = req.execution_mode == "maker_limit"
@@ -1070,12 +1070,12 @@ def run_quant_backtest_arrays(
     regime_skips = 0
 
     # ==================================================================
-    # 分支 1：震荡区间自动网格（支持 Maker post_only 与行情状态机保护）
+    # Branch 1: Range-bound Spot Grid (supports Maker post_only and regime protection)
     # ==================================================================
     if req.strategy_type == "spot_grid":
         primary = symbols[0]
         if len(symbols) > 1:
-            warnings.append(f"自动网格回测将集中使用全部 {req.budget_usdt:.2f} USDT 预算运行主标的 {primary}（避免 10 美金拆散后不够每格最小下单量）")
+            warnings.append(f"Grid backtest concentrates the full {req.budget_usdt:.2f} USDT budget on primary symbol {primary} to meet grid order minimums.")
 
         p_arrs = trimmed[primary]
         ts_arr = p_arrs["ts"]
@@ -1083,10 +1083,10 @@ def run_quant_backtest_arrays(
             split_idx = int(np.searchsorted(ts_arr, req.start_time, side="left"))
             n_eval = len(ts_arr) - split_idx
             if n_eval < 5:
-                raise ValueError("所选时间段内有效 K 线少于 5 根，请扩大时间范围或调整周期")
+                raise ValueError("Fewer than 5 valid bars in the selected range; expand the window or change interval")
         else:
             if len(ts_arr) < 25:
-                raise ValueError("有效历史 K 线少于 25 根，请切换周期或检查标的")
+                raise ValueError("Fewer than 25 valid historical bars; switch interval or check symbols")
             split_idx = 0
 
         grid_count = max(3, min(30, int(req.params.get("grid_count", 8))))
@@ -1144,9 +1144,9 @@ def run_quant_backtest_arrays(
             if not buy_paused and (daily_loss_pct >= req.max_daily_loss_pct or dd_pct >= req.max_drawdown_pct):
                 buy_paused = True
                 day_str = datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat()
-                warnings.append(f"回测于 {day_str} 触发现货风控线，暂停新买单但保留已有仓位等待反弹")
+                warnings.append(f"Spot risk limit hit on {day_str}; new buys paused while holding existing inventory")
 
-            # 1. 先卖出高抛格
+            # 1. Sell upper take-profit grid lots
             if grid_lots:
                 for g_idx in sorted(list(grid_lots.keys())):
                     sell_trigger = levels[min(grid_count, g_idx + 1)]
@@ -1176,11 +1176,11 @@ def run_quant_backtest_arrays(
                                 funding_usdt=0.0,
                                 pnl_usdt=round(pnl, 4),
                                 return_pct=round((pnl / cost_basis * 100.0) if cost_basis > 0 else 0.0, 2),
-                                reason=f"网格第 {g_idx + 1} 格高抛止盈 ({'Maker' if is_maker else 'Taker'})",
+                                reason=f"Grid level {g_idx + 1} TP sell ({'Maker' if is_maker else 'Taker'})",
                             )
                         )
 
-            # 2. 再买入低吸格（受行情状态机保护）
+            # 2. Buy lower dip grid levels (guarded by regime filter)
             if not buy_paused and cash >= 0.5:
                 bad_regime = req.regime_filter and (reg == 2 or reg == 3)
                 for g_idx in range(grid_count):
@@ -1227,14 +1227,14 @@ def run_quant_backtest_arrays(
         )
 
     # ==================================================================
-    # 分支 2：顺势突破 / 强弱轮动 O(N) 多标的引擎
+    # Branch 2: Trend Breakout / Momentum Rotation O(N) multi-symbol engine
     # ==================================================================
     if len(symbols) == 1:
         all_ts_arr = trimmed[symbols[0]]["ts"]
     else:
         all_ts_arr = np.unique(np.concatenate([trimmed[s]["ts"] for s in symbols]))
     if req.start_time is None and len(all_ts_arr) < 25:
-        raise ValueError("有效历史 K 线少于 25 根，请切换周期或检查标的")
+        raise ValueError("Fewer than 25 valid historical bars; switch interval or check symbols")
 
     pre_ind = {sym: _precompute_symbol_indicators(trimmed[sym], req.strategy_type, req.params) for sym in symbols}
     ptrs: dict[str, int] = {sym: 0 for sym in symbols}
@@ -1280,7 +1280,7 @@ def run_quant_backtest_arrays(
         if pos["inst_type"] == "SPOT":
             cash += max(0.0, notional - exit_fee)
         else:
-            # funding_pnl 已随 8h 整点实时结算进 cash/margin，这里退回当前保留保证金 + 价差净盈亏
+            # funding_pnl is already settled into cash/margin every 8h; return remaining margin + price PnL
             cash += max(0.0, pos["margin"] + raw_pnl - exit_fee)
         base_cap = pos["margin"] if pos["inst_type"] == "SWAP" else pos["entry_px"] * pos["qty"]
         trades.append(
@@ -1326,7 +1326,7 @@ def run_quant_backtest_arrays(
         if halted:
             break
 
-        # 1. 跨 8 小时节点结算永续资金费率 (UTC 00:00 / 08:00 / 16:00)
+        # 1. Settle perpetual funding rates across 8h boundaries (UTC 00:00 / 08:00 / 16:00)
         if do_funding and positions and prev_eval_ts is not None:
             ep0 = prev_eval_ts // 28800
             ep1 = ts // 28800
@@ -1349,7 +1349,7 @@ def run_quant_backtest_arrays(
                         total_funding_usdt += cf
         prev_eval_ts = ts
 
-        # 2. 检查已有持仓的强平 / 硬止损 / 止盈
+        # 2. Check liquidation / stop-loss / take-profit for open positions
         for sym in list(positions.keys()):
             idx = cur_idx[sym]
             if idx < 0:
@@ -1366,25 +1366,25 @@ def run_quant_backtest_arrays(
                 worst_px = lo if pos["side"] == "long" else hi
                 worst_pnl = _unrealized(pos, worst_px)
                 if worst_pnl <= -0.90 * pos["margin"]:
-                    _close_pos(sym, worst_px, ts, f"逐仓 {pos['lever']}x 触发强平线")
+                    _close_pos(sym, worst_px, ts, f"Isolated {pos['lever']}x liquidation triggered")
                     continue
 
             if pos["side"] == "long":
                 if pos["sl"] and lo <= pos["sl"]:
-                    _close_pos(sym, pos["sl"], ts, "触及硬止损")
+                    _close_pos(sym, pos["sl"], ts, "Hard stop-loss hit")
                     continue
                 if pos["tp"] and hi >= pos["tp"]:
-                    _close_pos(sym, pos["tp"], ts, "触及止盈目标", use_maker=is_maker)
+                    _close_pos(sym, pos["tp"], ts, "Take-profit hit", use_maker=is_maker)
                     continue
             else:
                 if pos["sl"] and hi >= pos["sl"]:
-                    _close_pos(sym, pos["sl"], ts, "触及空头硬止损")
+                    _close_pos(sym, pos["sl"], ts, "Short hard stop-loss hit")
                     continue
                 if pos["tp"] and lo <= pos["tp"]:
-                    _close_pos(sym, pos["tp"], ts, "触及空头止盈目标", use_maker=is_maker)
+                    _close_pos(sym, pos["tp"], ts, "Short take-profit hit", use_maker=is_maker)
                     continue
 
-        # 3. 净值与分级风控熔断检测
+        # 3. Equity and tiered risk circuit-breaker checks
         locked_val = 0.0
         for sym, pos in positions.items():
             px = last_known_price.get(sym, pos["entry_px"])
@@ -1409,17 +1409,17 @@ def run_quant_backtest_arrays(
             if has_swap:
                 for sym in list(positions.keys()):
                     if positions[sym]["inst_type"] == "SWAP":
-                        _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), ts, "触发合约风控熔断自动全平")
+                        _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), ts, "Swap risk circuit-breaker forced close")
                 halted = True
-                warnings.append(f"回测于 {day_str} 触发合约风控红线（日亏 {daily_loss_pct:.1f}% / 回撤 {dd_pct:.1f}%），已强制全平停机")
+                warnings.append(f"Swap risk limit hit on {day_str} (daily loss {daily_loss_pct:.1f}% / drawdown {dd_pct:.1f}%); all positions closed and halted")
                 eq_ts_list.append(ts)
                 eq_val_list.append(cash)
                 break
             elif not buy_paused:
                 buy_paused = True
-                warnings.append(f"回测于 {day_str} 触发现货风控红线，停止新买单但保留现货等待修复")
+                warnings.append(f"Spot risk limit hit on {day_str}; new buys paused while holding spot inventory")
 
-        # 4. 策略决策（O(1) 读预计算数组）
+        # 4. Strategy decision (O(1) lookup on precomputed arrays)
         if req_strategy == "trend_breakout":
             for sym in updated_syms:
                 idx = cur_idx[sym]
@@ -1443,9 +1443,9 @@ def run_quant_backtest_arrays(
                         cur_sl = cur_pos["sl"] or 0.0
                         new_sl = max(cur_sl, trail_sl)
                         if cur_sl > 0 and last_close <= cur_sl:
-                            _close_pos(sym, last_close, ts, f"多头触及移动止损 {cur_sl:.4f}")
+                            _close_pos(sym, last_close, ts, f"Long hit trailing stop {cur_sl:.4f}")
                         elif ef < es and last_close < es:
-                            _close_pos(sym, last_close, ts, "快慢均线死叉，多头趋势结束平仓")
+                            _close_pos(sym, last_close, ts, "EMA bearish cross; closing long position")
                         elif cur_pos["sl"] is None or new_sl > cur_sl * 1.0015:
                             cur_pos["sl"] = round(new_sl, 6)
                     else:
@@ -1454,9 +1454,9 @@ def run_quant_backtest_arrays(
                         cur_sl = cur_pos["sl"]
                         new_sl = min(cur_sl, trail_sl) if cur_sl else trail_sl
                         if cur_sl and last_close >= cur_sl:
-                            _close_pos(sym, last_close, ts, f"空头触及移动止损 {cur_sl:.4f}")
+                            _close_pos(sym, last_close, ts, f"Short hit trailing stop {cur_sl:.4f}")
                         elif ef > es and last_close > es:
-                            _close_pos(sym, last_close, ts, "快慢均线金叉，空头趋势结束平仓")
+                            _close_pos(sym, last_close, ts, "EMA bullish cross; closing short position")
                         elif cur_sl is None or new_sl < cur_sl * 0.9985:
                             cur_pos["sl"] = round(new_sl, 6)
                 elif not buy_paused and len(positions) < max_open_pos:
@@ -1575,7 +1575,7 @@ def run_quant_backtest_arrays(
 
             for sym in list(positions.keys()):
                 if sym not in target_set:
-                    _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), ts, "轮动调仓卖出弱势标的")
+                    _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), ts, "Rotation rebalance exit")
             if not buy_paused and targets:
                 for sym in targets:
                     if sym in positions:
@@ -1636,11 +1636,11 @@ def run_quant_backtest_arrays(
         eq_val_list.append(cash + locked_val)
 
     if not eq_ts_list:
-        raise ValueError("所选时间段内有效 K 线不足，请扩大时间范围或调整周期")
+        raise ValueError("Insufficient valid bars in the selected window; expand range or adjust interval")
 
     last_ts = eq_ts_list[-1]
     for sym in list(positions.keys()):
-        _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), last_ts, "回测期末结算平仓")
+        _close_pos(sym, last_known_price.get(sym, positions[sym]["entry_px"]), last_ts, "End-of-backtest settlement")
     eq_val_list[-1] = cash
 
     metrics = _compute_backtest_metrics_arrays(req.budget_usdt, eq_ts_list, eq_val_list, trades, n_trials=n_trials)
@@ -1669,7 +1669,7 @@ def run_quant_backtest(
     rules_by_symbol: dict[str, QuantInstrumentRuleModel] | None = None,
     funding_by_symbol: dict[str, dict[int, float]] | None = None,
 ) -> QuantBacktestResponse:
-    """兼容 BarModel 列表入参的统一回测入口（内部自动转为 NumPy 数组加速）。"""
+    """Backtest entry point accepting BarModel lists (converts internally to NumPy arrays)."""
     arrays_by_symbol = {
         sym.strip().upper(): bars_to_arrays(bars)
         for sym, bars in bars_by_symbol.items()
@@ -1684,7 +1684,7 @@ def run_quant_backtest(
 
 
 # ----------------------------------------------------------------------
-# 全自动 Walk-Forward 样本外滚动验证引擎
+# Automated Walk-Forward out-of-sample validation engine
 # ----------------------------------------------------------------------
 
 
@@ -1696,7 +1696,7 @@ def _candidate_params_for_strategy(strategy_type: str, base_params: dict[str, An
             for sl, tr in ((1.5, 1.8), (1.8, 2.0), (2.2, 2.5))
         ]
     if strategy_type == "spot_grid":
-        # Walk-Forward 每折动态重算网格区间，避免锁死旧区间的样本外失真
+        # Recompute grid bounds per fold to prevent stale range leakage in OOS testing
         cleaned = {k: v for k, v in base_params.items() if k not in ("lower_price", "upper_price")}
         return [{**cleaned, "grid_count": gc} for gc in (5, 8, 12, 16)]
     return [
@@ -1713,10 +1713,10 @@ def run_walk_forward_arrays(
     funding_by_symbol: dict[str, dict[int, float]] | None = None,
     n_trials: int | None = None,
 ) -> QuantWalkForwardResponse:
-    """执行多折 Walk-Forward（样本内寻优 + 样本外盲测），评估参数真实鲁棒性与过拟合风险。"""
+    """Run multi-fold Walk-Forward (in-sample tuning + out-of-sample test) to assess robustness and overfit risk."""
     symbols = [s.strip().upper() for s in req.symbols if s.strip() and s.strip().upper() in arrays_by_symbol and len(arrays_by_symbol[s.strip().upper()]["ts"]) > 0]
     if not symbols:
-        raise ValueError("所选标的均无有效历史数据，无法执行样本外滚动验证")
+        raise ValueError("No valid historical data for selected symbols; cannot run walk-forward validation")
 
     if len(symbols) == 1:
         full_ts = arrays_by_symbol[symbols[0]]["ts"]
@@ -1733,7 +1733,7 @@ def run_walk_forward_arrays(
     min_per_fold = 35
     if len(eval_ts) < folds_req * min_per_fold:
         raise ValueError(
-            f"有效评估 K 线共 {len(eval_ts)} 根，不足以切分 {folds_req} 折 Walk-Forward（至少需 {folds_req * min_per_fold} 根），请扩大时间跨度或同步更多历史数据"
+            f"Only {len(eval_ts)} bars available — insufficient for {folds_req} walk-forward folds (need >= {folds_req * min_per_fold}). Expand range or sync more history."
         )
 
     candidates = _candidate_params_for_strategy(req.strategy_type, req.params)
@@ -1861,13 +1861,13 @@ def run_walk_forward_arrays(
     oos_metrics = _compute_backtest_metrics_arrays(req.budget_usdt, oos_ts_all, oos_eq_all, oos_trades_all, n_trials=eff_trials)
     if oos_metrics.total_return_pct > 0 and wfe >= 0.5:
         risk: Literal["low", "medium", "high"] = "low"
-        summary = f"样本外总收益 {oos_metrics.total_return_pct:+.2f}%，WFE 效率比 {wfe:.2f}，样本外表现稳健，过拟合风险较低"
+        summary = f"OOS return {oos_metrics.total_return_pct:+.2f}%, WFE {wfe:.2f} — robust out-of-sample performance, low overfit risk"
     elif oos_metrics.total_return_pct > -5.0 and wfe >= 0.2:
         risk = "medium"
-        summary = f"样本外总收益 {oos_metrics.total_return_pct:+.2f}%，WFE 效率比 {wfe:.2f}，策略有一定样本外衰减，建议用模拟盘小仓验证"
+        summary = f"OOS return {oos_metrics.total_return_pct:+.2f}%, WFE {wfe:.2f} — moderate OOS decay; validate with small simulated size first"
     else:
         risk = "high"
-        summary = f"样本外总收益 {oos_metrics.total_return_pct:+.2f}%，WFE 效率比 {wfe:.2f}，样本内优化明显优于样本外，存在过拟合风险，请谨慎实盘"
+        summary = f"OOS return {oos_metrics.total_return_pct:+.2f}%, WFE {wfe:.2f} — strong in-sample vs OOS gap; high overfit risk, trade live with caution"
 
     return QuantWalkForwardResponse(
         strategy_type=req.strategy_type,

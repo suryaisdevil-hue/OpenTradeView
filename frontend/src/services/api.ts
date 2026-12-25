@@ -56,7 +56,7 @@ export const api = {
   getCacheStatus: () => request<{ total_bars: number; symbols_cached: number; last_updated: number; last_archive_run_at: number }>("/api/cache/status"),
 
   getWatchlist: () => request<WatchlistItem[]>("/api/watchlist"),
-  addWatchlist: (symbol: string, name = "", category = "自选", group_id = "default") =>
+  addWatchlist: (symbol: string, name = "", category = "Watchlist", group_id = "default") =>
     jsonReq<WatchlistItem>("/api/watchlist", "POST", { symbol, name, category, group_id }),
   patchWatchlistItem: (symbol: string, payload: { group_id?: string; flag_color?: WatchlistFlagColor | null }) =>
     jsonReq<WatchlistItem>(`/api/watchlist/${enc(symbol)}`, "PATCH", payload),
@@ -338,7 +338,7 @@ export function createQuoteSocket(
     ws.onclose = (ev) => {
       clearTimers();
       onConnectionChange?.(false);
-      // 1008 鉴权拒绝或主动休眠暂停时不重连
+      // Do not reconnect on 1008 auth rejection or intentional pause/sleep
       if (!closedByUser && !paused && ev.code !== 1008) {
         const delay = Math.min(15_000, 1000 * Math.pow(2, Math.min(attempt++, 4)));
         reconnectTimer = window.setTimeout(connect, delay);

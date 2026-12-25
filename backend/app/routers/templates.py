@@ -1,4 +1,4 @@
-"""技术指标组合模板持久化路由。"""
+"""Indicator preset template persistence routes."""
 
 import time
 import uuid
@@ -10,7 +10,7 @@ from app.db import get_db
 from app.models import IndicatorTemplateCreateRequest, IndicatorTemplateModel
 
 router = APIRouter(prefix="/api/indicator-templates", tags=["indicator-templates"])
-_REPO = SqliteTableRepo("indicator_templates", not_found_msg="指标模板不存在")
+_REPO = SqliteTableRepo("indicator_templates", not_found_msg="Indicator template not found")
 
 
 def _row_to_template(r) -> IndicatorTemplateModel:

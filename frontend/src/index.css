@@ -99,7 +99,7 @@ select,
   animation: tv-flash-down 650ms ease-out;
 }
 
-/* 细滚动条 */
+/* Thin scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

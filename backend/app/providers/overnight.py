@@ -1,10 +1,10 @@
-"""美股 24/5（Blue Ocean ATS）夜盘历史 K 线回补适配器。
+"""US equity 24/5 (Blue Ocean ATS) overnight historical bar backfill provider.
 
-双源互补设计：
-1. 主高精度 1m 源：TradingView 公开 `BOATS:<SYMBOL>` WebSocket 历史序列，
-   提供过去数个夜盘（20:00–03:59 ET）严格的 1 分钟真实 OHLCV，无 1 小时长度限制；
-2. 中长周期与降级源：Robinhood `bounds=24_5` 公开 REST 接口，提供 7 天 `5m/10m`、
-   30 天 `30m`、90 天 `1h` 真实夜盘历史，并在 BOATS 不可用时提供 `15s -> 1m` 降级。
+Dual-source design:
+1. Primary high-precision 1m source: TradingView public `BOATS:<SYMBOL>` WebSocket history
+   for true 1m OHLCV across recent overnight sessions (20:00-03:59 ET).
+2. Longer-horizon and fallback source: Robinhood public REST `bounds=24_5` endpoint for
+   7d `5m/10m`, 30d `30m`, 90d `1h` overnight bars and `15s -> 1m` fallback.
 """
 
 from __future__ import annotations
@@ -61,12 +61,12 @@ _RH_QUOTES_CACHE: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=1024, default
 
 
 def to_robinhood_symbol(symbol: str) -> str:
-    """将 Yahoo/OpenView 标的代码转为 Robinhood/BOATS 点号格式（例如 BRK-B -> BRK.B）。"""
+    """Convert Yahoo/OpenView symbols to Robinhood/BOATS dot format (e.g., BRK-B -> BRK.B)."""
     return symbol.strip().upper().replace("-", ".")
 
 
 def overnight_trade_date(ts_utc: int) -> str:
-    """计算夜盘所属的美东交易日（20:00 ET 及之后归属次日）。"""
+    """Compute the ET trade date for an overnight bar (20:00 ET and later rolls to the next day)."""
     dt_et = datetime.fromtimestamp(ts_utc, tz=timezone.utc).astimezone(ET_TZ)
     if dt_et.time() >= time(20, 0):
         return (dt_et.date() + timedelta(days=1)).isoformat()
@@ -79,7 +79,7 @@ def _pack_tv_msg(func: str, args: list[Any]) -> str:
 
 
 def parse_tv_frames(raw: str) -> list[dict[str, Any]]:
-    """按 TradingView Socket 帧格式拆解多段 JSON 载荷，跳过心跳或非 JSON 帧。"""
+    """Parse framed TradingView Socket JSON payloads, skipping heartbeats and non-JSON frames."""
     out: list[dict[str, Any]] = []
     idx = 0
     total_len = len(raw)
@@ -107,7 +107,7 @@ def parse_tv_frames(raw: str) -> list[dict[str, Any]]:
 
 
 def parse_boats_series_bars(raw_points: list[Any]) -> list[BarModel]:
-    """解析 BOATS:SYM 1m K 线点列表，仅保留整分钟对齐且属于美股 20:00–03:59 ET 夜盘柱。"""
+    """Parse BOATS:SYM 1m points, keeping only minute-aligned US overnight bars (20:00-03:59 ET)."""
     if not raw_points:
         return []
     by_ts: dict[int, BarModel] = {}
@@ -147,7 +147,7 @@ def parse_robinhood_overnight_bars(
     raw_items: list[dict[str, Any]],
     align_step: int | None = None,
 ) -> list[BarModel]:
-    """解析 Robinhood historicals 列表，仅保留真实成交的夜盘（overnight）K 线。"""
+    """Parse Robinhood historicals, keeping only real traded overnight bars."""
     if not raw_items:
         return []
     by_ts: dict[int, BarModel] = {}
@@ -190,7 +190,7 @@ def aggregate_overnight_bars(
     bucket_sec: int,
     offset: int = 0,
 ) -> list[BarModel]:
-    """将细粒度真实夜盘柱聚合成目标周期夜盘柱，保留 session='overnight'。"""
+    """Aggregate fine-grained overnight bars into target-interval buckets, preserving session='overnight'."""
     if not bars:
         return []
     ordered = sorted(bars, key=lambda b: b.ts)
@@ -217,7 +217,7 @@ def aggregate_overnight_bars(
 
 
 def merge_bars_with_overnight(primary_bars: list[BarModel], overnight_bars: list[BarModel]) -> list[BarModel]:
-    """将夜盘历史补入主 K 线序列；相同时间戳优先保留主数据源。"""
+    """Merge overnight history into primary bars; primary source wins on timestamp collisions."""
     if not overnight_bars:
         return primary_bars
     if not primary_bars:
@@ -229,7 +229,7 @@ def merge_bars_with_overnight(primary_bars: list[BarModel], overnight_bars: list
 
 
 def _merge_overnight_sources(boats_bars: list[BarModel], rh_bars: list[BarModel]) -> list[BarModel]:
-    """合并 BOATS 历史与 Robinhood 实时夜盘；若 BOATS 停更滞后，则用更新的 Robinhood 补齐尾部。"""
+    """Merge BOATS history with live Robinhood overnight bars; Robinhood fills stale BOATS tails."""
     if not boats_bars:
         return list(rh_bars)
     if not rh_bars:
@@ -297,7 +297,7 @@ async def _fetch_boats_chunk(chunk: list[str], count: int, sem: asyncio.Semaphor
                     if bars is not None:
                         results[orig_sym] = bars
         except Exception as exc:
-            logger.debug("BOATS WS 批次拉取异常 (%s): %s", chunk[:3], exc)
+            logger.debug("BOATS WS chunk fetch failed (%s): %s", chunk[:3], exc)
     return results
 
 
@@ -307,7 +307,7 @@ async def fetch_boats_overnight_batch(
     chunk_size: int = 8,
     concurrency: int = 4,
 ) -> dict[str, list[BarModel]]:
-    """通过 TradingView BOATS:SYM 并发分片获取美股原生 1m 夜盘历史（含断线重试 1 次）。"""
+    """Fetch native 1m US overnight bars concurrently via TradingView BOATS:SYM (with 1 retry)."""
     clean_syms = list(dict.fromkeys(s.strip().upper() for s in symbols if s and is_us_equity_symbol(s)))
     if not clean_syms:
         return {}
@@ -337,7 +337,7 @@ async def fetch_overnight_batch_raw(
     span: str,
     chunk_size: int = 35,
 ) -> dict[str, list[BarModel]]:
-    """分片批量拉取美股标的的 Robinhood 夜盘原始柱，单片失败不影响其余批次。"""
+    """Fetch Robinhood overnight bars in chunks; individual chunk errors do not block others."""
     clean_syms = list(dict.fromkeys(s.strip().upper() for s in symbols if s and is_us_equity_symbol(s)))
     if not clean_syms:
         return {}
@@ -369,7 +369,7 @@ async def fetch_overnight_batch_raw(
                 timeout=12.0,
             )
             if resp.status_code != 200:
-                logger.debug("夜盘批量拉取非 200 (%s/%s): HTTP %s", rh_interval, span, resp.status_code)
+                logger.debug("Overnight batch non-200 (%s/%s): HTTP %s", rh_interval, span, resp.status_code)
                 continue
             payload = resp.json()
             results = payload.get("results") if isinstance(payload, dict) else None
@@ -386,7 +386,7 @@ async def fetch_overnight_batch_raw(
                 out[orig_sym] = bars
                 _RAW_CACHE.set((orig_sym, rh_interval, span), bars)
         except Exception as exc:
-            logger.debug("夜盘批量拉取异常 (%s/%s): %s", rh_interval, span, exc)
+            logger.debug("Overnight batch fetch error (%s/%s): %s", rh_interval, span, exc)
     return out
 
 
@@ -396,7 +396,7 @@ async def fetch_symbol_overnight_bars(
     deep: bool = False,
     align_offset: int = 0,
 ) -> list[BarModel]:
-    """拉取单个美股标的在指定周期下的历史夜盘 K 线（1m/2m/3m 优先 BOATS 原生 1m 源）。"""
+    """Fetch overnight history for a US equity symbol at the given interval (1m/2m/3m prefer BOATS)."""
     sym = symbol.strip().upper()
     if not is_us_equity_symbol(sym):
         return []
@@ -453,7 +453,7 @@ async def fetch_watchlist_overnight_entries(
     symbols: list[str],
     full_history: bool = False,
 ) -> list[tuple[str, str, BarModel]]:
-    """批量拉取美股自选全量夜盘历史：BOATS 补齐近期多日原生 1m，Robinhood 互补 7–30 天周期。"""
+    """Batch-fetch overnight history for US watchlist symbols via BOATS (1m) and Robinhood (7-30d intervals)."""
     us_syms = list(dict.fromkeys(s.strip().upper() for s in symbols if s and is_us_equity_symbol(s)))
     if not us_syms:
         return []
@@ -510,7 +510,7 @@ async def fetch_watchlist_overnight_entries(
 
 
 async def fetch_robinhood_quotes_batch(symbols: list[str], chunk_size: int = 100) -> dict[str, dict[str, Any]]:
-    """并发批量获取美股在 Robinhood 的日盘收盘价、前收盘价与扩展盘实时参考价（15s TTL 缓存）。"""
+    """Concurrently fetch Robinhood regular close, previous close, and extended-hours prices (15s TTL cache)."""
     out: dict[str, dict[str, Any]] = {}
     to_fetch: list[str] = []
     seen: set[str] = set()
@@ -546,7 +546,7 @@ async def fetch_robinhood_quotes_batch(symbols: list[str], chunk_size: int = 100
                 resp.raise_for_status()
                 payload = resp.json()
             except Exception as exc:
-                logger.debug("Robinhood 批量基础报价拉取失败 (%d 标的): %s", len(chunk), exc)
+                logger.debug("Robinhood batch quote fetch failed (%d symbols): %s", len(chunk), exc)
                 return {}
 
         chunk_out: dict[str, dict[str, Any]] = {}

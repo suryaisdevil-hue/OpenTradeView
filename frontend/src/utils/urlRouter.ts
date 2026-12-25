@@ -45,7 +45,7 @@ function parseSessionParam(raw: string | null): SessionMode | undefined {
 }
 
 /**
- * 将当前浏览器 pathname 与 search 解析为应用路由状态，支持前进/后退与刷新直达。
+ * Parses the current browser pathname and search params into app route state (supports back/forward and direct links).
  */
 export function parseUrlToRoute(pathname: string, search: string): ParsedAppRoute {
   const cleanPath = (pathname || "/").replace(/\/+$/, "") || "/";
@@ -114,7 +114,7 @@ export function parseUrlToRoute(pathname: string, search: string): ParsedAppRout
 }
 
 /**
- * 将当前应用状态序列化为浏览器 History URL（仅保留非默认参数，保持地址栏整洁）。
+ * Serializes current app state into a clean browser History URL (omitting default params).
  */
 export function buildRouteUrl(state: AppRouteState): string {
   if (state.view === "heatmap") {
@@ -133,11 +133,11 @@ export function buildRouteUrl(state: AppRouteState): string {
 }
 
 /**
- * 根据当前视图与实时行情生成简洁清晰的标签页标题。
+ * Generates a concise browser tab title from the active view and live quote.
  */
 export function buildDocumentTitle(state: AppRouteState, quote?: Quote | null): string {
-  if (state.view === "heatmap") return "大盘云图 · OpenTradeView";
-  if (state.view === "quant") return "量化控制台 · OpenTradeView";
+  if (state.view === "heatmap") return "Market Heatmap · OpenTradeView";
+  if (state.view === "quant") return "Quant Console · OpenTradeView";
   const cleanSym = (state.symbol || "AAPL").trim().toUpperCase() || "AAPL";
   if (quote && quote.symbol.toUpperCase() === cleanSym && quote.price !== null && Number.isFinite(quote.price)) {
     const pct = quote.change_percent ?? 0;

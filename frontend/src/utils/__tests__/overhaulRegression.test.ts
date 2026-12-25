@@ -40,12 +40,12 @@ function lastVal<T extends { value: number }>(arr: T[]): number {
   return arr[arr.length - 1].value;
 }
 
-describe("Top-Engineer Overhaul 回归测试", () => {
+describe("Top-Engineer Overhaul regression tests", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("零波动水平价格序列上 calcRSI 严格返回 50（无除零 NaN 或虚高 100）", () => {
+  it("returns exactly 50 for calcRSI on flat price series (no div-by-zero NaN or 100)", () => {
     const flatBars: Bar[] = Array.from({ length: 40 }, (_, i) => ({
       ts: 1700000000 + i * 300,
       open: 100,
@@ -64,13 +64,13 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     }
   });
 
-  it("evaluateBarStopTake 对多/空持仓均按跳空开盘价成交，且同柱先触发 SL 保守优先", () => {
+  it("evaluateBarStopTake fills gaps at bar open and prioritizes SL conservatively", () => {
     const entryBar: Bar = {
       ts: 1700000000, open: 100, high: 101, low: 99, close: 100,
       volume: 100, session: "regular", trade_date: "2026-12-07",
     };
 
-    // 1. 多头向下跳空穿破 SL (95)，按开盘价 88 成交（而非虚高 SL 95）
+    // 1. Long gaps down through SL (95) -> fills at open 88
     const longInit = openReplayPosition(createInitialReplayAccount(100000), "long", 10, entryBar, 5, 10);
     const longGapSl = evaluateBarStopTake(longInit, {
       ts: 1700000300, open: 88, high: 97, low: 87, close: 96,
@@ -80,7 +80,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     expect(longGapSl.trades[0].reason).toBe("sl");
     expect(longGapSl.trades[0].exitPrice).toBe(88);
 
-    // 2. 多头向上跳空穿破 TP (110) 但未触及 SL，按开盘价 114 止盈
+    // 2. Long gaps up through TP (110) without hitting SL -> fills at open 114
     const longGapTp = evaluateBarStopTake(longInit, {
       ts: 1700000300, open: 114, high: 115, low: 112, close: 113,
       volume: 100, session: "regular", trade_date: "2026-12-07",
@@ -88,7 +88,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     expect(longGapTp.trades[0].reason).toBe("tp");
     expect(longGapTp.trades[0].exitPrice).toBe(114);
 
-    // 3. 空头向上跳空穿破 SL (105) 且同柱扫及 TP (90)，保守先按开盘价 112 止损
+    // 3. Short gaps up through SL (105) and sweeps TP (90) -> conservatively stops at open 112
     const shortInit = openReplayPosition(createInitialReplayAccount(100000), "short", 10, entryBar, 5, 10);
     const shortBoth = evaluateBarStopTake(shortInit, {
       ts: 1700000300, open: 112, high: 113, low: 85, close: 89,
@@ -97,7 +97,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     expect(shortBoth.trades[0].reason).toBe("sl");
     expect(shortBoth.trades[0].exitPrice).toBe(112);
 
-    // 4. 空头向下跳空穿破 TP (90)，按开盘价 84 止盈
+    // 4. Short gaps down through TP (90) -> fills TP at open 84
     const shortGapTp = evaluateBarStopTake(shortInit, {
       ts: 1700000300, open: 84, high: 88, low: 83, close: 85,
       volume: 100, session: "regular", trade_date: "2026-12-07",
@@ -106,7 +106,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     expect(shortGapTp.trades[0].exitPrice).toBe(84);
   });
 
-  it("O(N) 指标与 IncrementalIndicatorSession 在原地更新及追加新柱时与全量重算误差 < 1e-9", () => {
+  it("O(N) indicators & IncrementalIndicatorSession match full recalc within 1e-9", () => {
     const baseBars = makeBars(120);
     const allIndicators: IndicatorConfig[] = [
       { id: "ma1", kind: "MA", name: "MA", pane: "main", visible: true, params: { p1: 5, p2: 20 } },
@@ -150,7 +150,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
       expect(Math.abs(snap.atr.atr1!.value - lastVal(calcATR(bars, 14))), `${label} ATR`).toBeLessThan(1e-9);
     };
 
-    // 1. 同时间戳尾部 Tick 原地跳动多次（不可污染递推前态）
+    // 1. Repeated in-place ticks on same timestamp (must not mutate prior state)
     const tick1 = baseBars.slice();
     tick1[tick1.length - 1] = { ...tick1[tick1.length - 1], high: 155, close: 152, volume: 4200 };
     assertMatchesFull(tick1, "same-bar-tick-1");
@@ -159,7 +159,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     tick2[tick2.length - 1] = { ...tick2[tick2.length - 1], low: 110, close: 118, volume: 6500 };
     assertMatchesFull(tick2, "same-bar-tick-2");
 
-    // 2. 新时间戳追加 K 线（状态应先稳固提交 tick2 再递推新柱）
+    // 2. Appending a new bar commits tick2 state before advancing
     const appended = tick2.concat({
       ts: tick2[tick2.length - 1].ts + 300,
       open: 118, high: 129, low: 117, close: 127.5, volume: 3100,
@@ -168,7 +168,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     assertMatchesFull(appended, "append-new-bar");
   });
 
-  it("回放模式下 upsertLiveBar 严格隔离目标回放分屏且并发 loadPaneData 丢弃过期响应", async () => {
+  it("isolates replay pane from upsertLiveBar and drops stale loadPaneData responses", async () => {
     const initialSnap = useAppStore.getState();
     const seedBar: Bar = {
       ts: 1764700200, open: 100, high: 102, low: 99, close: 101,
@@ -181,12 +181,12 @@ describe("Top-Engineer Overhaul 回归测试", () => {
       replay: { ...initialSnap.replay, active: true, paneId: "pane-1", cutoffIndex: 0 },
     });
 
-    // 回放中推送同标的新柱，应被完全忽略
+    // Live bar for same symbol is ignored during replay
     useAppStore.getState().upsertLiveBar("AAPL", "5m", { ...seedBar, ts: 1764700500, close: 115 });
     expect(useAppStore.getState().panes[0].bars).toHaveLength(1);
     expect(useAppStore.getState().panes[0].bars[0].close).toBe(101);
 
-    // 退出回放后测试并发 loadPaneData 竞态防护（旧请求慢返回不得覆盖新标的）
+    // After replay exits, verify concurrent loadPaneData race guard
     useAppStore.setState((s) => ({ replay: { ...s.replay, active: false, paneId: null, cutoffIndex: null } }));
 
     let resolveSlow!: (v: Awaited<ReturnType<typeof api.getBars>>) => void;
@@ -218,7 +218,7 @@ describe("Top-Engineer Overhaul 回归测试", () => {
     expect(useAppStore.getState().panes[0].symbol).toBe("TSLA");
     expect(useAppStore.getState().panes[0].bars[0].close).toBe(333);
 
-    // 即便旧请求的 Promise 此时才 resolve，也不应污染 TSLA 状态
+    // Late resolution of the stale promise must not overwrite TSLA state
     resolveSlow({
       symbol: "NVDA", interval: "5m", session_mode: "eth", market_type: "us_equity",
       cache_hit: false, has_more: false,

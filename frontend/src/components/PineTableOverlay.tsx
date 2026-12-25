@@ -23,7 +23,7 @@ function TableCard({ table, scriptName }: { table: PineTableDrawing; scriptName:
       className={`pointer-events-auto absolute z-20 ${POS_CLS[table.position] || POS_CLS.top_right} max-w-[calc(100%-5.2rem)] shadow-xl rounded overflow-hidden backdrop-blur-[3px] transition-all`}
       style={{ backgroundColor: bg, border: `${Math.max(1, table.frame_width || 1)}px solid ${fc}` }}
     >
-      <button type="button" onClick={() => setCollapsed((v) => !v)} className="w-full flex items-center justify-between gap-2 px-2 py-1 text-[10px] text-slate-300 bg-black/25 hover:bg-black/40 border-b border-white/10 cursor-pointer" title="折叠/展开仪表盘">
+      <button type="button" onClick={() => setCollapsed((v) => !v)} className="w-full flex items-center justify-between gap-2 px-2 py-1 text-[10px] text-slate-300 bg-black/25 hover:bg-black/40 border-b border-white/10 cursor-pointer" title="Collapse/expand dashboard">
         <span className="flex items-center gap-1 truncate font-medium"><LayoutGrid className="w-3 h-3 text-[#38bdf8] shrink-0" /><span className="truncate">{scriptName}</span></span>
         {collapsed ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronUp className="w-3 h-3 shrink-0" />}
       </button>

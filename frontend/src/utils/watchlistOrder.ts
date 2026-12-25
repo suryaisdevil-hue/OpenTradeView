@@ -36,7 +36,7 @@ export function sortWatchlistByQuotes(
 }
 
 /**
- * 仅在指定可见子集的原槽位内部重排标的顺序，其余分组标的槽位保持不变并统一重编 sort_order。
+ * Reorders symbols strictly within the original slots of the visible subset, preserving other groups' slots and re-indexing sort_order.
  */
 export function reorderSubsetInWatchlist(
   allItems: WatchlistItem[],
@@ -76,7 +76,7 @@ export function reorderSubsetInWatchlist(
 }
 
 /**
- * 将 sourceSymbol 移动到 targetSymbol 的前方或后方，并返回全局重编后的自选列表。
+ * Moves sourceSymbol immediately before or after targetSymbol and returns the globally re-indexed watchlist.
  */
 export function moveSymbolRelative(
   allItems: WatchlistItem[],
@@ -102,7 +102,7 @@ export function moveSymbolRelative(
 }
 
 /**
- * 在可见列表内将指定标的上移一位、下移一位或置顶。
+ * Moves the given symbol up one slot, down one slot, or to the top of the visible list.
  */
 export function moveSymbolByStep(
   allItems: WatchlistItem[],

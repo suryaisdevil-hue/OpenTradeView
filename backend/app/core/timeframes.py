@@ -1,4 +1,4 @@
-"""统一周期规格表、市场类型与 K 线重采样聚合。"""
+"""Unified timeframe specification table, market categories, and OHLCV bar resampling."""
 
 from __future__ import annotations
 
@@ -53,17 +53,17 @@ VALID_INTERVAL_PATTERN = "^(1m|2m|3m|5m|10m|15m|30m|1h|2h|4h|6h|12h|1d|1wk|1mo)$
 
 
 def interval_to_seconds(interval: str) -> int:
-    """将 K 线周期字符串换算为单根周期秒数。"""
+    """Convert an interval string to bar duration in seconds."""
     if interval in INTRADAY_INTERVAL_SECONDS:
         return INTRADAY_INTERVAL_SECONDS[interval]
     extra = {"1d": 86400, "1wk": 604800, "1mo": 2592000}
     return extra.get(interval, 900)
 
 CATEGORY_BY_MARKET: dict[str, str] = {
-    "us_equity": "美股/ETF",
-    "futures": "期货/贵金属/外汇",
-    "forex": "期货/贵金属/外汇",
-    "crypto": "加密货币",
+    "us_equity": "US Stocks / ETF",
+    "futures": "Futures / Metals / FX",
+    "forex": "Futures / Metals / FX",
+    "crypto": "Crypto",
 }
 
 
@@ -73,11 +73,11 @@ def aggregate_bars(
     bucket_sec: int,
     target_interval: str,
 ) -> list[BarModel]:
-    """将细粒度 K 线按指定秒数桶聚合为高周期 K 线（支持美股 1h :30 基准对齐）。"""
+    """Aggregate fine-grained bars into higher-timeframe buckets (supports US equity 1h :30 phase alignment)."""
     if not base_bars:
         return []
     ordered = sorted(base_bars, key=lambda b: b.ts)
-    # 若 1h 基础柱多落在 :30 网格（美股 09:30 ET 开盘），高周期桶同步锚定 :30 偏移避免跨日割裂
+    # If 1h base bars align to :30 (US 09:30 ET open), anchor higher-timeframe buckets to :30 to avoid splitting sessions
     offset = 0
     if bucket_sec >= 7200 and any(b.ts % 3600 == 1800 for b in ordered[:6]):
         offset = 1800

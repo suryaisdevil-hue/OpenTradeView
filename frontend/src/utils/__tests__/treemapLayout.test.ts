@@ -7,8 +7,8 @@ import {
   getItemPerfPercent,
 } from "../treemapLayout";
 
-describe("Squarified Treemap 布局算法", () => {
-  it("空数组返回空布局，单节点严密占满容器", () => {
+describe("Squarified Treemap layout algorithm", () => {
+  it("returns empty layout for empty input and fills container for single item", () => {
     expect(computeSquarifiedTreemap([], { x: 0, y: 0, width: 400, height: 300 })).toEqual([]);
     const single = computeSquarifiedTreemap(
       [{ data: "AAPL", weight: 100 }],
@@ -18,7 +18,7 @@ describe("Squarified Treemap 布局算法", () => {
     expect(single[0]).toMatchObject({ data: "AAPL", x: 10, y: 20, width: 300, height: 200 });
   });
 
-  it("多节点总面积严格守恒且全部落在容器边界内", () => {
+  it("conserves total area and keeps all nodes inside container bounds", () => {
     const rect = { x: 0, y: 0, width: 800, height: 500 };
     const nodes = computeSquarifiedTreemap(
       [
@@ -26,7 +26,7 @@ describe("Squarified Treemap 布局算法", () => {
         { data: "B", weight: 300 },
         { data: "C", weight: 150 },
         { data: "D", weight: 50 },
-        { data: "E", weight: 0 }, // 自动兜底正权重
+        { data: "E", weight: 0 }, // auto-clamped positive weight
       ],
       rect
     );
@@ -44,10 +44,10 @@ describe("Squarified Treemap 布局算法", () => {
     expect(totalArea).toBeCloseTo(rect.width * rect.height, 2);
   });
 
-  it("二层板块 Treemap 支持总市值、成交额与等权切换", () => {
+  it("2-level sector treemap supports market cap, volume, and equal weight", () => {
     const sectors: HeatmapSector[] = [
       {
-        name: "半导体",
+        name: "Semiconductors",
         total_market_cap: 4000e9,
         total_dollar_volume: 10e9,
         avg_change_percent: 2.5,
@@ -55,7 +55,7 @@ describe("Squarified Treemap 布局算法", () => {
           {
             symbol: "NVDA",
             name: "NVIDIA",
-            sector: "半导体",
+            sector: "Semiconductors",
             price: 140,
             prev_close: 135,
             change_percent: 3.7,
@@ -66,7 +66,7 @@ describe("Squarified Treemap 布局算法", () => {
           {
             symbol: "AMD",
             name: "AMD",
-            sector: "半导体",
+            sector: "Semiconductors",
             price: 130,
             prev_close: 132,
             change_percent: -1.5,
@@ -77,7 +77,7 @@ describe("Squarified Treemap 布局算法", () => {
         ],
       },
       {
-        name: "软件",
+        name: "Software",
         total_market_cap: 1000e9,
         total_dollar_volume: 10e9,
         avg_change_percent: 0.8,
@@ -85,7 +85,7 @@ describe("Squarified Treemap 布局算法", () => {
           {
             symbol: "MSFT",
             name: "Microsoft",
-            sector: "软件",
+            sector: "Software",
             price: 420,
             prev_close: 416,
             change_percent: 0.96,
@@ -104,13 +104,13 @@ describe("Squarified Treemap 布局算法", () => {
     expect(semiArea).toBeGreaterThan(softArea * 3);
 
     const equalLayout = computeSectorTreemap(sectors, { x: 0, y: 0, width: 1000, height: 600 }, "equal");
-    // 半导体 2 只 vs 软件 1 只，等权下比例约为 2:1
-    const eqSemi = equalLayout.find((s) => s.sector.name === "半导体")!.rect;
-    const eqSoft = equalLayout.find((s) => s.sector.name === "软件")!.rect;
+    // Semiconductors (2) vs Software (1) -> ~2:1 ratio in equal weight
+    const eqSemi = equalLayout.find((s) => s.sector.name === "Semiconductors")!.rect;
+    const eqSoft = equalLayout.find((s) => s.sector.name === "Software")!.rect;
     expect((eqSemi.width * eqSemi.height) / (eqSoft.width * eqSoft.height)).toBeCloseTo(2, 0);
   });
 
-  it("三层嵌套 Treemap（板块 -> 细分行业 -> 个股）边界正确且单行业自动折叠标题栏", () => {
+  it("3-level nested treemap keeps bounds valid and collapses single-industry headers", () => {
     const sectors: HeatmapSector[] = [
       {
         name: "Technology",
@@ -174,7 +174,7 @@ describe("Squarified Treemap 布局算法", () => {
     const energy = nested.find((s) => s.sector.name === "Energy")!;
     expect(tech.headerHeight).toBe(20);
     expect(tech.industries).toHaveLength(2);
-    // 多行业板块留出二级行业标题栏；单行业板块折叠二级标题栏
+    // Multi-industry sectors reserve sub-headers; single-industry sectors collapse them
     expect(tech.industries[0].headerHeight).toBe(13);
     expect(energy.industries).toHaveLength(1);
     expect(energy.industries[0].headerHeight).toBe(0);
@@ -193,7 +193,7 @@ describe("Squarified Treemap 布局算法", () => {
     }
   });
 
-  it("多周期绩效百分比提取 getItemPerfPercent", () => {
+  it("extracts multi-period performance via getItemPerfPercent", () => {
     const item: HeatmapItem = {
       symbol: "NVDA", name: "NVIDIA", sector: "Technology", price: 126, prev_close: 125,
       change_percent: 1.5, volume: 100, dollar_volume: 12600, market_cap: 3e12,

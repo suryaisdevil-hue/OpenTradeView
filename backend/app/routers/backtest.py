@@ -1,4 +1,4 @@
-"""Python 策略回测执行与历史记录路由（异步线程调度隔离 Worker 进程）。"""
+"""Python strategy backtest execution and history routes (runs in an isolated worker process via thread pool)."""
 
 import asyncio
 
@@ -16,7 +16,7 @@ from app.models import (
 from app.services.backtester import run_python_backtest
 
 router = APIRouter(prefix="/api/backtest", tags=["backtest"])
-_REPO = SqliteTableRepo("backtest_runs", not_found_msg="回测记录不存在")
+_REPO = SqliteTableRepo("backtest_runs", not_found_msg="Backtest run not found")
 
 
 def _row_to_run(r) -> BacktestRunModel:
@@ -39,9 +39,9 @@ async def execute_backtest(request: Request, body: BacktestRequest):
         with get_db(db_path) as conn:
             row = conn.execute("SELECT engine, code, params_json FROM scripts WHERE id = ?", (body.script_id,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail="关联脚本不存在")
+            raise HTTPException(status_code=404, detail="Associated script not found")
         if row["engine"] != "python":
-            raise HTTPException(status_code=400, detail="后端回测接口仅执行 Python 策略脚本")
+            raise HTTPException(status_code=400, detail="Backend backtest endpoint only executes Python strategy scripts")
         code = row["code"]
         if not params:
             params = loads_json(row["params_json"], dict)
@@ -51,7 +51,7 @@ async def execute_backtest(request: Request, body: BacktestRequest):
             symbol=body.symbol, interval=body.interval, session_mode=body.session_mode, limit=1200, refresh=False
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"获取 {body.symbol} 回测行情失败: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Failed to fetch backtest data for {body.symbol}: {exc}") from exc
 
     try:
         run = await asyncio.to_thread(
@@ -63,7 +63,7 @@ async def execute_backtest(request: Request, body: BacktestRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"回测执行失败: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Backtest execution failed: {exc}") from exc
 
     with get_db(db_path, write=True) as conn:
         conn.execute(

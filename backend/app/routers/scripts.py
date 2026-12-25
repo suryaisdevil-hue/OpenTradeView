@@ -1,4 +1,4 @@
-"""Pine / Python 策略脚本持久化管理与安全外部导入路由。"""
+"""Pine / Python strategy script persistence and safe external URL import routes."""
 
 import posixpath
 import re
@@ -22,7 +22,7 @@ from app.models import (
 from app.services.backtester import seed_default_scripts
 
 router = APIRouter(prefix="/api/scripts", tags=["scripts"])
-_REPO = SqliteTableRepo("scripts", not_found_msg="脚本不存在")
+_REPO = SqliteTableRepo("scripts", not_found_msg="Script not found")
 _ORIG_ASYNC_CLIENT = httpx.AsyncClient
 
 MAX_IMPORT_BYTES = 200_000
@@ -34,7 +34,7 @@ _PINE_TITLE_RE = re.compile(
 
 
 def normalize_pine_source_url(url: str) -> str:
-    """校验外链安全性并将 GitHub blob 转为 raw 直链。"""
+    """Validate external URL safety and convert GitHub blob URLs to raw links."""
     raw = validate_safe_url(url, require_https=False, resolve_dns=False)
     parsed = urlparse(raw)
     if (parsed.hostname or "").lower() in {"github.com", "www.github.com"}:
@@ -42,7 +42,7 @@ def normalize_pine_source_url(url: str) -> str:
         if not match:
             raise HTTPException(
                 status_code=400,
-                detail="GitHub 链接请指向具体文件（含 /blob/<分支>/<文件路径>）或使用 raw.githubusercontent.com 直链",
+                detail="GitHub URL must point to a specific file (/blob/<branch>/<path>) or use raw.githubusercontent.com",
             )
         owner, repo, branch, file_path = match.groups()
         return f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{file_path}"
@@ -57,7 +57,7 @@ def _extract_script_name(code: str, raw_url: str) -> str:
         if basename.lower().endswith(suffix):
             basename = basename[: -len(suffix)]
             break
-    return (basename or "导入的 Pine 脚本")[:120]
+    return (basename or "Imported Pine Script")[:120]
 
 
 def _row_to_script(r) -> ScriptModel:
@@ -89,12 +89,12 @@ async def import_script_from_url(body: ScriptImportUrlRequest):
         async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": "OpenView-PineImporter/1.0"}) as client:
             resp = await client.get(raw_url)
         if resp.status_code != 200:
-            raise HTTPException(status_code=400, detail=f"目标地址返回状态码 {resp.status_code}")
+            raise HTTPException(status_code=400, detail=f"Target URL returned HTTP {resp.status_code}")
         final_host = (resp.url.host if resp.url else None) or ""
         if final_host:
             validate_safe_url(f"https://{final_host}", resolve_dns=False)
         if len(resp.content) > MAX_IMPORT_BYTES:
-            raise HTTPException(status_code=400, detail=f"脚本体积超过 {MAX_IMPORT_BYTES // 1000}KB 上限")
+            raise HTTPException(status_code=400, detail=f"Script size exceeds {MAX_IMPORT_BYTES // 1000}KB limit")
         final_url, text = raw_url, resp.content.decode("utf-8-sig")
     else:
         final_url, text = await safe_fetch_text(
@@ -102,10 +102,10 @@ async def import_script_from_url(body: ScriptImportUrlRequest):
         )
     stripped = text.lstrip()
     if not stripped:
-        raise HTTPException(status_code=400, detail="导入的脚本内容为空")
+        raise HTTPException(status_code=400, detail="Imported script content is empty")
     lower_head = stripped[:256].lower()
     if lower_head.startswith("<!doctype html") or lower_head.startswith("<html"):
-        raise HTTPException(status_code=400, detail="目标返回了 HTML 网页而非纯文本 .pine 源码")
+        raise HTTPException(status_code=400, detail="Target returned an HTML page instead of plain-text .pine source")
     normalized_code = text.replace("\r\n", "\n")
     return ScriptImportUrlResponse(
         name=_extract_script_name(normalized_code, final_url),
@@ -135,7 +135,7 @@ def update_script(request: Request, script_id: str, body: ScriptUpdateRequest):
     with get_db(request.app.state.db_path, write=True) as conn:
         ex = conn.execute("SELECT * FROM scripts WHERE id = ?", (script_id,)).fetchone()
         if not ex:
-            raise HTTPException(status_code=404, detail="脚本不存在")
+            raise HTTPException(status_code=404, detail="Script not found")
         cur = _row_to_script(ex)
         upd = {
             "name": body.name.strip() if body.name is not None else cur.name,

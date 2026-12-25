@@ -1,4 +1,4 @@
-"""免 API Key 的期权 Gamma 敞口 (GEX / Gamma Flip) 与 FINRA/CFTC 市场仓位拥挤度提供器。"""
+"""API-key-free Options Gamma Exposure (GEX / Gamma Flip) and FINRA/CFTC market positioning provider."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ _FUTURES_PROXY: dict[str, str] = {
 
 
 def bs_gamma(spot: float, strike: float, t_years: float, sigma: float, r: float = 0.045) -> float:
-    """纯数学 Black-Scholes Gamma 计算（当期权链缺失或为 0 时局部估算）。"""
+    """Analytical Black-Scholes gamma fallback when option chain gamma is missing or zero."""
     if spot <= 0 or strike <= 0 or t_years <= 1e-6 or sigma <= 1e-4:
         return 0.0
     sqrt_t = math.sqrt(t_years)
@@ -72,7 +72,7 @@ def is_gex_supported_symbol(symbol: str) -> bool:
 
 
 def _compute_gamma_flip(strikes_sorted: list[GexStrikeModel], spot: float) -> float | None:
-    """用线性插值寻找距离现价最近的负净 Gamma -> 正净 Gamma 翻转零点。"""
+    """Linearly interpolate the zero-crossing gamma flip strike nearest to spot."""
     if len(strikes_sorted) < 2:
         return None
     flips: list[float] = []
@@ -96,14 +96,14 @@ def _years_to_expiry(exp_str: str, now_utc: datetime) -> float:
     try:
         dt = datetime.strptime(exp_str, "%Y-%m-%d").replace(hour=20, minute=0, tzinfo=timezone.utc)
         diff = (dt - now_utc).total_seconds()
-        # 0DTE 至少给 1.5 小时防止 Gamma 奇点爆炸
+        # Floor 0DTE time-to-expiry at 1.5h to prevent gamma singularity blow-up
         return max(1.5 / (24.0 * 365.0), diff / (86400.0 * 365.0))
     except Exception:
         return 7.0 / 365.0
 
 
 class GexProvider:
-    """无 API Key 依赖的期权 GEX、FINRA 场外做空拥挤度与 CFTC TFF 机构仓位服务。"""
+    """No-API-key provider for options GEX, FINRA off-exchange short crowding, and CFTC TFF positioning."""
 
     def __init__(self) -> None:
         self._gex_cache: dict[str, tuple[float, GexLevelsResponse]] = {}
@@ -137,7 +137,7 @@ class GexProvider:
         except Exception:
             pass
 
-        # 指数盘外利用 ES=F / NQ=F 映射估算现价（仅对 SPX/NDX 且盘外期货可取时）
+        # Estimate implied spot from ES=F / NQ=F outside RTH for SPX/NDX
         if spot and spot > 0 and ticker_sym in ("^SPX", "^GSPC", "^NDX") and fut_sym:
             try:
                 now_et = datetime.now(timezone(timedelta(hours=-4)))
@@ -149,7 +149,7 @@ class GexProvider:
                         fut_prev = float(fut_hist["Close"].dropna().iloc[0])
                         if fut_prev > 0 and fut_last > 0:
                             implied = spot * (fut_last / fut_prev)
-                            # 仅在合理偏离 8% 内采用映射价
+                            # Only accept futures-implied spot within 8% deviation
                             if abs(implied - spot) / spot < 0.08:
                                 return round(implied, 2), "futures_implied", fut_sym
             except Exception:
@@ -166,7 +166,7 @@ class GexProvider:
                 supported=False,
                 updated_at=now_ts,
                 spot_source="unavailable",
-                note=f"{norm} 属于加密货币/外汇或合约标的，暂无美股期权链 GEX 数据",
+                note=f"{norm} is a crypto/FX/futures symbol without US equity options GEX data",
             )
 
         candidates = [norm]
@@ -207,7 +207,7 @@ class GexProvider:
                 spot=spot,
                 spot_source=spot_src,
                 futures_symbol=fut_sym,
-                note=f"{norm} 暂未获取到可用的 Yahoo 期权链数据（可能处于限流或无期权）",
+                note=f"No Yahoo options chain data available for {norm} (rate-limited or no listed options)",
             )
 
         return self.build_gex_from_chains(
@@ -307,7 +307,7 @@ class GexProvider:
                 spot_source=spot_source,
                 futures_symbol=futures_symbol,
                 expirations=loaded_exps,
-                note="未发现有效未平仓期权合约",
+                note="No active open-interest option contracts found",
             )
 
         all_strikes: list[GexStrikeModel] = []
@@ -327,7 +327,7 @@ class GexProvider:
                 )
             )
 
-        # 限定在现价 ±22% 附近算核心 Gamma 墙，避免极远期深度价外噪声
+        # Focus on strikes within +/-22% of spot to exclude deep OTM noise
         near = [x for x in all_strikes if abs(x.strike - spot) / max(spot, 1e-6) <= 0.22]
         focus = near if len(near) >= 4 else all_strikes
 
@@ -346,15 +346,15 @@ class GexProvider:
             regime = "NEUTRAL"
 
         pc_ratio = round(total_put_oi / total_call_oi, 3) if total_call_oi > 0 else None
-        # 返回距离现价最近的 24 档行权价供图表/条形图展示
+        # Return the 24 strikes nearest to spot for chart/bar display
         closest = sorted(focus, key=lambda x: abs(x.strike - spot))[:24]
         closest.sort(key=lambda x: x.strike)
 
-        note = f"基于 {resolved_symbol} 近 {len(loaded_exps)} 个到期日估算"
+        note = f"Estimated from {resolved_symbol} ({len(loaded_exps)} nearest expirations)"
         if resolved_symbol != symbol:
-            note = f"{symbol} 指数链使用 {resolved_symbol} 代理计算（近 {len(loaded_exps)} 个到期日）"
+            note = f"{symbol} index chain proxied via {resolved_symbol} ({len(loaded_exps)} nearest expirations)"
         if spot_source == "futures_implied" and futures_symbol:
-            note += f" · 盘外参考 {futures_symbol}"
+            note += f" · Extended-hours ref {futures_symbol}"
 
         return GexLevelsResponse(
             symbol=symbol,
@@ -384,7 +384,7 @@ class GexProvider:
                 supported=False,
                 updated_at=int(time.time()),
                 spot_source="unavailable",
-                note=f"{norm} 暂无美股期权链 GEX 数据",
+                note=f"No US equity options GEX data for {norm}",
             )
 
         now = time.monotonic()
@@ -415,11 +415,11 @@ class GexProvider:
                     supported=True,
                     updated_at=int(time.time()),
                     spot_source="unavailable",
-                    note=f"GEX 拉取暂不可用: {exc}",
+                    note=f"GEX temporarily unavailable: {exc}",
                 )
 
     async def _fetch_finra_short_ratios(self, force_refresh: bool = False) -> dict[str, tuple[float, str]]:
-        """拉取 FINRA CNMS 场外日度做空成交量，返回 SPY/QQQ 近 5 个交易日平均做空比例 (%)。"""
+        """Fetch FINRA CNMS daily off-exchange short volume; returns 5-day avg short ratio (%) for SPY/QQQ."""
         now = time.monotonic()
         if not force_refresh and self._finra_cache and (now - self._finra_cache[0]) < _FINRA_CACHE_TTL_SEC:
             return self._finra_cache[1]
@@ -427,7 +427,7 @@ class GexProvider:
         targets = {"SPY", "QQQ"}
         ratios: dict[str, list[tuple[str, float]]] = {s: [] for s in targets}
         today = datetime.now(timezone(timedelta(hours=-4))).date()
-        # 最多回溯 12 个自然日，收集最近 5 个有效交易日
+        # Look back up to 14 calendar days to collect the 5 latest trading days
         for delta in range(0, 14):
             if all(len(v) >= 5 for v in ratios.values()):
                 break
@@ -465,7 +465,7 @@ class GexProvider:
         return out
 
     async def _fetch_cftc_tff(self, force_refresh: bool = False) -> list[CftcPositioningModel]:
-        """拉取 CFTC TFF 仅期货周报（ES & NQ 杠杆基金和资管机构净头寸与 52 周分位）。"""
+        """Fetch CFTC TFF futures-only weekly report (ES & NQ leveraged funds & asset managers net positioning and 52W percentile)."""
         now = time.monotonic()
         if not force_refresh and self._cftc_cache and (now - self._cftc_cache[0]) < _CFTC_CACHE_TTL_SEC:
             return self._cftc_cache[1]
@@ -540,10 +540,10 @@ class GexProvider:
         )
         warnings: list[str] = []
         if isinstance(finra_map, Exception):
-            warnings.append(f"FINRA 做空数据暂不可用: {finra_map}")
+            warnings.append(f"FINRA short-volume data unavailable: {finra_map}")
             finra_map = {}
         if isinstance(cftc_list, Exception):
-            warnings.append(f"CFTC 机构持仓数据暂不可用: {cftc_list}")
+            warnings.append(f"CFTC institutional positioning unavailable: {cftc_list}")
             cftc_list = []
 
         gex_by_sym = {

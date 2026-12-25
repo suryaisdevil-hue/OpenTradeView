@@ -1,4 +1,4 @@
-"""全市场大盘云图数据源适配器（S&P 500 / Nasdaq 100 / Dow 30 / 全美股 / ETF + 行业迷你走势）。"""
+"""Market heatmap data provider (S&P 500 / Nasdaq 100 / Dow 30 / US All / ETFs + industry sparklines)."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ _ETF_COLUMNS: list[str] = [
 
 FULL_MAP_PRESETS: dict[str, dict[str, Any]] = {
     "sp500": {
-        "name": "S&P 500 标普500全盘",
+        "name": "S&P 500 Full Map",
         "fallback_tag": "sp_core",
         "payload": {
             "symbols": {"symbolset": ["SYML:SP;SPX"]},
@@ -58,7 +58,7 @@ FULL_MAP_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "nasdaq100": {
-        "name": "Nasdaq 100 纳指100全盘",
+        "name": "Nasdaq 100 Full Map",
         "fallback_tag": "nasdaq_core",
         "payload": {
             "symbols": {"symbolset": ["SYML:NASDAQ;NDX"]},
@@ -68,7 +68,7 @@ FULL_MAP_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "dow30": {
-        "name": "Dow 30 道琼斯30全盘",
+        "name": "Dow 30 Full Map",
         "fallback_tag": "sp_core",
         "payload": {
             "symbols": {"symbolset": ["SYML:DJ;DJI"]},
@@ -78,7 +78,7 @@ FULL_MAP_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "us_all": {
-        "name": "全美股 Top 500",
+        "name": "US Equities Top 500",
         "fallback_tag": "sp_core",
         "payload": {
             "filter": [
@@ -94,7 +94,7 @@ FULL_MAP_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "etf": {
-        "name": "美股主流 ETF Top 120",
+        "name": "Top 120 US ETFs",
         "fallback_tag": "sp_core",
         "is_etf": True,
         "payload": {
@@ -156,12 +156,12 @@ _BREADTH_BASE_FILTERS: list[dict[str, Any]] = [
 
 
 def normalize_tv_ticker(raw: str) -> str:
-    """将 TradingView 代码统一规整为 OpenView / Yahoo 格式（如 BRK.B -> BRK-B）。"""
+    """Normalize TradingView tickers to OpenView/Yahoo format (e.g., BRK.B -> BRK-B)."""
     return raw.strip().upper().replace(".", "-")
 
 
 def map_to_gics_sector(tv_sector: str, tv_industry: str, symbol: str) -> tuple[str, str]:
-    """将 TradingView 板块/行业映射为 Finviz 同口径 GICS 11 大标准板块与展示行业。"""
+    """Map TradingView sector/industry fields to Finviz-compatible GICS 11 sectors and display industries."""
     sec = (tv_sector or "").strip()
     ind = (tv_industry or "").strip()
     sym = normalize_tv_ticker(symbol)
@@ -280,7 +280,7 @@ def apply_overnight_heatmap_overlay(
     *,
     rth_close_map: dict[str, float] | None = None,
 ) -> int:
-    """将盘前/盘后/夜盘实时扩展盘成交价与相对官方日盘收盘价的涨跌幅叠加到云图节点。"""
+    """Overlay live extended-hours trade prices and changes relative to official RTH close onto heatmap items."""
     updated = 0
     for item in items:
         sym = item.symbol.upper()
@@ -321,7 +321,7 @@ def apply_rth_heatmap_overlay(
     items: list[HeatmapItemModel],
     rh_quotes: dict[str, dict[str, Any]],
 ) -> int:
-    """盘中（RTH）并发叠加 Robinhood 实时成交价，消除 TradingView 匿名 Scanner 约 15 分钟延迟。"""
+    """Overlay live Robinhood RTH quotes during regular hours to eliminate TradingView anonymous Scanner delay."""
     updated = 0
     for item in items:
         sym = item.symbol.upper()
@@ -344,12 +344,12 @@ async def fetch_tv_market_map(
     *,
     session_mode: Literal["eth", "rth"] = "eth",
 ) -> tuple[str, list[HeatmapItemModel], str, str]:
-    """拉取 TradingView Scanner 全市场大盘成分股与多周期绩效数据（ETH 时自动融合盘前/盘后/夜盘）。"""
+    """Fetch market map constituents and multi-period performance from TradingView Scanner (overlays ETH prices when enabled)."""
     cfg = FULL_MAP_PRESETS[preset]
     is_etf = bool(cfg.get("is_etf"))
     session, _ = classify_us_equity_session(int(time.time()))
     eff_session = session if session_mode == "eth" else "regular"
-    session_label = SESSION_LABELS.get(eff_session, "盘中") if session_mode == "eth" else "仅盘中(RTH)"
+    session_label = SESSION_LABELS.get(eff_session, "Regular") if session_mode == "eth" else "RTH Only"
 
     resp = await get_http_client().post(TV_AMERICA_SCAN_URL, json=cfg["payload"], headers=_TV_HEADERS, timeout=10.0)
     resp.raise_for_status()
@@ -357,7 +357,7 @@ async def fetch_tv_market_map(
     items: list[HeatmapItemModel] = []
     seen: set[str] = set()
     rth_close_map: dict[str, float] = {}
-    # 全美股榜同时存在 BRK.A/BRK.B 时优先保留已有顺位且去重同前缀双股类
+    # Drop BRK-A in US Top 500 to avoid duplicate share classes for Berkshire
     drop_class_a = preset == "us_all"
     for row in rows:
         item = _parse_tv_row(row, is_etf=is_etf, session=eff_session, session_mode=session_mode)
@@ -375,7 +375,7 @@ async def fetch_tv_market_map(
         if preset == "us_all" and len(items) >= 500:
             break
 
-    # 盘中（regular）或盘外（ETH + pre/post/overnight）：并发叠加 Robinhood 实时成交价，消除 TradingView 15m 延迟
+    # Overlay live Robinhood prices in both RTH and ETH to eliminate TradingView 15m delay
     if session == "regular" and items:
         all_syms = [it.symbol for it in sorted(items, key=lambda x: x.market_cap, reverse=True)]
         try:
@@ -385,7 +385,7 @@ async def fetch_tv_market_map(
             )
             apply_rth_heatmap_overlay(items, rh_map)
         except Exception as exc:
-            logger.debug("大盘云图盘中实时叠加跳过: %s", exc)
+            logger.debug("Heatmap RTH live overlay skipped: %s", exc)
     elif session_mode == "eth" and eff_session in ("overnight", "pre", "post") and items:
         all_syms = [it.symbol for it in sorted(items, key=lambda x: x.market_cap, reverse=True)]
         try:
@@ -395,7 +395,7 @@ async def fetch_tv_market_map(
             )
             apply_overnight_heatmap_overlay(items, {}, rh_map, rth_close_map=rth_close_map)
         except Exception as exc:
-            logger.debug("大盘云图盘外实时叠加跳过: %s", exc)
+            logger.debug("Heatmap ETH live overlay skipped: %s", exc)
 
     return str(cfg["name"]), items, eff_session, session_label
 
@@ -410,7 +410,7 @@ def _downsample_points(closes: list[float], max_points: int = 48) -> list[float]
 
 
 async def fetch_yahoo_sparklines(symbols: list[str], period: str = "1d") -> dict[str, HeatmapSparklineItemModel]:
-    """批量拉取同行业个股的迷你走势收盘序列（<=48点）。"""
+    """Batch-fetch intraday/multi-period sparkline closes (<=48 points) for peer symbols."""
     clean_syms = list(dict.fromkeys(normalize_tv_ticker(s) for s in symbols if s and s.strip()))[:24]
     if not clean_syms:
         return {}
@@ -448,7 +448,7 @@ async def _fetch_index_chart_candles(
     use_futures: bool = False,
     session_badge: str = "",
 ) -> MarketIndexCardModel:
-    """拉取单个美股大盘指数日内 15m 实体蜡烛；盘外 ETH 时自动切换 23×5 实时股指期货。"""
+    """Fetch 15m index candles; automatically switches to 23x5 index futures outside RTH in ETH mode."""
     client = get_http_client()
     payload_res: dict[str, Any] = {}
     fetch_sym = futures_symbol if (use_futures and futures_symbol) else symbol
@@ -471,7 +471,7 @@ async def _fetch_index_chart_candles(
                     used_range = rng
                     break
         except Exception as exc:
-            logger.debug("拉取大盘指数 %s (%s) 失败: %s", fetch_sym, rng, exc)
+            logger.debug("Failed to fetch index %s (%s): %s", fetch_sym, rng, exc)
 
     meta = payload_res.get("meta") or {}
     price = clean_float(meta.get("regularMarketPrice"))
@@ -501,10 +501,10 @@ async def _fetch_index_chart_candles(
 
     candles = all_candles
     if use_futures and futures_symbol:
-        # 期货 23×5 连续行情保留最近 40 根 15m K 线（覆盖夜盘/盘前/盘后走势）
+        # Keep last 40 15m candles for 23x5 continuous futures (covers overnight/pre/post)
         candles = all_candles[-40:]
     elif all_candles:
-        # 现金指数当 range=5d 回退时仅保留最后一个美东交易日的蜡烛，并避免误用 5 日前 chartPreviousClose
+        # On 5d fallback for cash indices, keep only the latest ET trading day and avoid using 5-day-old chartPreviousClose
         last_et_day = datetime.fromtimestamp(all_candles[-1].ts, tz=timezone.utc).astimezone(_ET_TZ).date()
         candles = [c for c in all_candles if datetime.fromtimestamp(c.ts, tz=timezone.utc).astimezone(_ET_TZ).date() == last_et_day]
         prior = [c for c in all_candles if c not in candles]
@@ -539,7 +539,7 @@ async def _fetch_index_chart_candles(
 
 
 async def _fetch_overview_etf_rel_vol() -> dict[str, float]:
-    """批量拉取 4 大代表性指数 ETF 的 10 日相对成交量。"""
+    """Batch-fetch 10-day relative volume for the 4 benchmark index ETFs."""
     tickers = [item[1] for item in MARKET_OVERVIEW_INDICES]
     try:
         resp = await get_http_client().post(
@@ -589,13 +589,13 @@ def _build_pair(up: int, down: int, denom_override: int | None = None) -> Market
 
 
 async def fetch_market_overview(session_mode: Literal["eth", "rth"] = "eth") -> MarketOverviewResponse:
-    """并发抓取四大指数日内 15m K 线（盘外 ETH 自动切股指期货）、ETF 相对成交量与全美股市场宽度统计。"""
+    """Concurrently fetch 15m candles for the 4 major indices (futures in ETH), ETF relative volume, and US breadth stats."""
     session, _ = classify_us_equity_session(int(time.time()))
     eff_session = session if session_mode == "eth" else "regular"
-    session_label = SESSION_LABELS.get(eff_session, "盘中") if session_mode == "eth" else "仅盘中(RTH)"
+    session_label = SESSION_LABELS.get(eff_session, "Regular") if session_mode == "eth" else "RTH Only"
     use_futures = session_mode == "eth" and eff_session in ("overnight", "pre", "post")
-    badge_map = {"overnight": "夜盘期货", "pre": "盘前期货", "post": "盘后期货"}
-    fut_badge = badge_map.get(eff_session, "期货")
+    badge_map = {"overnight": "Overnight Futures", "pre": "Pre-Market Futures", "post": "After-Hours Futures"}
+    fut_badge = badge_map.get(eff_session, "Futures")
 
     chg_field = "premarket_change" if (session_mode == "eth" and eff_session == "pre") else ("postmarket_change" if (session_mode == "eth" and eff_session == "post") else "change")
     breadth_queries: list[tuple[str, list[dict[str, Any]]]] = [
@@ -639,7 +639,7 @@ async def fetch_market_overview(session_mode: Literal["eth", "rth"] = "eth") -> 
     sma50_pair = _build_pair(counts["above50"], counts["below50"])
     sma200_pair = _build_pair(counts["above200"], counts["below200"])
 
-    # 综合市场多空比：以上涨家数为主，结合新高新低与均线多空占比
+    # Composite bull/bear sentiment ratio weighted across advancing issues, 52W highs/lows, and SMA breadth
     has_breadth = (counts["adv"] + counts["dec"]) > 0
     if has_breadth:
         adv_ratio = counts["adv"] / max(counts["adv"] + counts["dec"], 1) * 100.0
@@ -652,7 +652,7 @@ async def fetch_market_overview(session_mode: Literal["eth", "rth"] = "eth") -> 
         bull_pct = round(max(10.0, min(90.0, 50.0 + avg_idx_pct * 12.0)), 1)
     bear_pct = round(100.0 - bull_pct, 1)
 
-    # 构造日内多空走势曲线（基于指数 15m 蜡烛波动并锚定到当前 bull_pct）
+    # Build intraday sentiment curve from index 15m moves anchored to current bull_pct
     primary_candles = max((c.candles for c in idx_cards), key=len, default=[])
     sentiment_series: list[float] = []
     if primary_candles:

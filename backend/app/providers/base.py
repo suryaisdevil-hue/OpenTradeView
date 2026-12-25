@@ -1,4 +1,4 @@
-"""可插拔行情数据源抽象接口。"""
+"""Pluggable market data provider abstract interface."""
 
 from abc import ABC, abstractmethod
 from typing import Any, Literal
@@ -15,11 +15,11 @@ from app.models import (
 
 
 class MarketDataProvider(ABC):
-    """行情数据提供者基类。"""
+    """Base class for market data providers."""
 
     @abstractmethod
     async def fetch_bars(self, symbol: str, interval: str, period: str | None = None) -> list[BarModel]:
-        """拉取指定标的和周期的历史 K 线。"""
+        """Fetch historical OHLCV bars for the given symbol and interval."""
 
     async def fetch_bars_deep_history(self, symbol: str, interval: str) -> list[BarModel]:
         return await self.fetch_bars(symbol, interval, period=None)
@@ -33,27 +33,27 @@ class MarketDataProvider(ABC):
         *,
         max_pages: int = 35,
     ) -> list[BarModel]:
-        """按起止 Unix 秒级时间戳拉取历史 K 线区间（默认基于最近数据裁剪）。"""
+        """Fetch historical bars within a Unix timestamp range (defaults to slicing recent bars)."""
         bars = await self.fetch_bars(symbol, interval, period=None)
         return [b for b in bars if start_ts <= b.ts <= end_ts]
 
     @abstractmethod
     async def fetch_quote(self, symbol: str) -> QuoteModel:
-        """拉取单标的最新报价快照。"""
+        """Fetch the latest quote snapshot for a symbol."""
 
     @abstractmethod
     async def search_symbols(self, query: str) -> list[SearchResultModel]:
-        """搜索标的联想列表。"""
+        """Search symbols for autocomplete results."""
 
     @abstractmethod
     async def fetch_summary(self, symbol: str) -> dict[str, Any]:
-        """拉取标的基本面与概况信息。"""
+        """Fetch summary and fundamental overview for a symbol."""
 
     async def fetch_events(self, symbol: str) -> list[MarketEventModel]:
         return []
 
     async def fetch_news(self, symbol: str) -> list[NewsItemModel]:
-        """轻量拉取单标的新闻流，默认降级复用 fetch_fundamentals。"""
+        """Fetch news items for a symbol; defaults to reusing fetch_fundamentals."""
         return (await self.fetch_fundamentals(symbol, "annual")).news
 
     async def fetch_fundamentals(

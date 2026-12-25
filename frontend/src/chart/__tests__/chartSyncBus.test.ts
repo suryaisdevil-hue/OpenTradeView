@@ -10,13 +10,13 @@ function makeFakeChart() {
   } as unknown as IChartApi;
 }
 
-describe("chartSyncBus 跨分屏十字线同步", () => {
+describe("chartSyncBus cross-pane crosshair sync", () => {
   afterEach(() => {
     chartSyncBus.unregister("pane-a");
     chartSyncBus.unregister("pane-b");
   });
 
-  it("广播时优先使用目标分屏 resolveTargetPrice，避免跨标的价位污染", () => {
+  it("uses target pane resolveTargetPrice to prevent cross-symbol price bleed", () => {
     const chartA = makeFakeChart();
     const chartB = makeFakeChart();
     const seriesB = {} as ISeriesApi<SeriesType, Time>;
@@ -32,7 +32,7 @@ describe("chartSyncBus 跨分屏十字线同步", () => {
     expect(chartB.clearCrosshairPosition).not.toHaveBeenCalled();
   });
 
-  it("目标分屏无该时间戳数据时调用 clearCrosshairPosition 而非强行吸附", () => {
+  it("calls clearCrosshairPosition when target pane lacks timestamp instead of snapping", () => {
     const chartA = makeFakeChart();
     const chartB = makeFakeChart();
     const seriesB = {} as ISeriesApi<SeriesType, Time>;
@@ -46,7 +46,7 @@ describe("chartSyncBus 跨分屏十字线同步", () => {
     expect(chartB.clearCrosshairPosition).toHaveBeenCalledTimes(1);
   });
 
-  it("time 为 undefined 时清空所有兄弟分屏十字线", () => {
+  it("clears crosshair on all sibling panes when time is undefined", () => {
     const chartA = makeFakeChart();
     const chartB = makeFakeChart();
 
@@ -59,7 +59,7 @@ describe("chartSyncBus 跨分屏十字线同步", () => {
     expect(chartB.clearCrosshairPosition).toHaveBeenCalledTimes(1);
   });
 
-  it("防重入锁 syncingCrosshair 防止回环乒乓广播", () => {
+  it("prevents ping-pong broadcast loops via syncingCrosshair guard", () => {
     const chartA = makeFakeChart();
     const chartB = {
       setCrosshairPosition: vi.fn(() => {

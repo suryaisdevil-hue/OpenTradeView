@@ -50,15 +50,15 @@ const SPY_GEX_SAMPLE: GexLevelsResponse = {
     { strike: 710, call_oi: 40000, put_oi: 20000, call_gex_m: 6.1, put_gex_m: -1.9, net_gex_m: 4.2 },
     { strike: 700, call_oi: 4000, put_oi: 60000, call_gex_m: 0.3, put_gex_m: -6.5, net_gex_m: -6.2 },
   ],
-  note: "基于 SPY 近 3 个到期日估算",
+  note: "Estimated from nearest 3 SPY expirations",
 };
 
-describe("Pine-GEX 实时数据桥接与 .pine 脚本执行", () => {
+describe("Pine-GEX live data bridge & .pine execution", () => {
   beforeEach(() => {
     clearGexPineCache();
   });
 
-  it("needsOpenViewGexData / injectOpenViewGexData / fetchGexLevelsCached 正常工作", async () => {
+  it("needsOpenViewGexData / injectOpenViewGexData / fetchGexLevelsCached work properly", async () => {
     expect(needsOpenViewGexData(pineSource)).toBe(true);
     expect(needsOpenViewGexData('//@version=5\nindicator("Plain")')).toBe(false);
 
@@ -84,7 +84,7 @@ describe("Pine-GEX 实时数据桥接与 .pine 脚本执行", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("gex_option_walls.pine 在注入 SPY 实时期权链时可零报错运行并输出 3 条线与 HUD 表格", async () => {
+  it("gex_option_walls.pine runs cleanly with injected SPY GEX data and outputs 3 plots + HUD table", async () => {
     const metas = extractPineInputs(pineSource);
     expect(metas.length).toBe(10);
     const byVar = new Map(metas.map((m) => [m.varId, m]));
@@ -118,7 +118,7 @@ describe("Pine-GEX 实时数据桥接与 .pine 脚本执行", () => {
     expect(flatText).toContain("700");
   });
 
-  it("gex_option_walls.pine 在 BTC-USD 无期权链数据时优雅显示提示且不报错", async () => {
+  it("gex_option_walls.pine gracefully shows unsupported message for BTC-USD", async () => {
     const unsupported: GexLevelsResponse = {
       symbol: "BTC-USD",
       resolved_symbol: "BTC-USD",
@@ -135,7 +135,7 @@ describe("Pine-GEX 实时数据桥接与 .pine 脚本执行", () => {
       regime: "NEUTRAL",
       put_call_oi_ratio: null,
       strikes: [],
-      note: "仅支持美股与美股 ETF 期权链 GEX",
+      note: "US equities and ETF options GEX only",
     };
     const injected = injectOpenViewGexData(pineSource, unsupported);
     const res = await runPineScript(injected, makeBars(), "BTC-USD", "5m");
@@ -144,10 +144,10 @@ describe("Pine-GEX 实时数据桥接与 .pine 脚本执行", () => {
     expect(res.tables.length).toBe(1);
     const flatText = res.tables[0].cells.flat().map((c) => c.text).join(" | ");
     expect(flatText).toContain("无美股期权链");
-    expect(flatText).toContain("仅支持美股与美股 ETF 期权链 GEX");
+    expect(flatText).toContain("US equities and ETF options GEX only");
   });
 
-  it("gex_option_walls.pine 在关闭自动拉取时支持纯手动输入三价位", async () => {
+  it("gex_option_walls.pine supports manual level overrides when autoFetch is disabled", async () => {
     const res = await runPineScript(pineSource, makeBars(), "AAPL", "5m", {
       inputs: {
         "自动拉取实时期权链 GEX": false,

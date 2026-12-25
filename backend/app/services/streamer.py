@@ -1,4 +1,4 @@
-"""实时报价与 K 线增量 WebSocket 广播服务（倒排索引 + 预编码并发扇出 + 有界缓存）。"""
+"""Live quote and incremental bar WebSocket broadcast service (inverted indexes, pre-encoded fanout, bounded cache)."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ LIVE_RECORD_INTERVALS: tuple[str, ...] = ("1m", "2m", "3m", "5m", "10m", "15m", 
 
 
 def _seed_intraday_bar(symbol: str, interval: str, price: float, tick_ts: int, volume_delta: float = 0.0) -> BarModel | None:
-    """无种子柱时按周期桶边界冷启动合成实时 K 线（支持 24/5 夜盘、盘前、大宗商品与加密货币）。"""
+    """Cold-start a live bar on the interval boundary when no seed bar exists (overnight, pre, futures, crypto)."""
     step = INTRADAY_INTERVAL_SECONDS.get(interval)
     if step is None:
         return None
@@ -61,7 +61,7 @@ def _same_macro_period(prev_date: str, new_date: str, interval: str) -> bool:
 
 
 def apply_tick_to_bar(last_bar: BarModel | None, symbol: str, interval: str, price: float, tick_ts: int, volume_delta: float = 0.0) -> BarModel | None:
-    """将实时成交 Tick 增量合成为当前周期最新 K 线（支持日/周/月跨期开新柱与美股 1h :30 网格对齐）。"""
+    """Fold a live trade tick into the current bar (handles daily/weekly/monthly rollover and US 1h :30 phase)."""
     if last_bar is None:
         return None
     vol_inc = max(0.0, float(volume_delta))
@@ -77,7 +77,7 @@ def apply_tick_to_bar(last_bar: BarModel | None, symbol: str, interval: str, pri
     step = INTRADAY_INTERVAL_SECONDS.get(interval)
     if step is None:
         return None
-    # 美股 1h/高周期若基准落在 :30 网格，沿用 :30 相位偏移，防止与历史 :30 柱分叉
+    # Preserve :30 phase offset for US equity 1h+ bars anchored to the 09:30 ET open
     offset = 1800 if (step >= 3600 and last_bar.ts % 3600 == 1800) else 0
     if offset == 0 and step <= 1800 and last_bar.ts % step != 0:
         last_bar = last_bar.model_copy(update={"ts": (last_bar.ts // step) * step})
@@ -91,7 +91,7 @@ def apply_tick_to_bar(last_bar: BarModel | None, symbol: str, interval: str, pri
 
 
 class QuoteStreamer:
-    """管理 WebSocket 客户端订阅，优先 Yahoo 实时流，断线自动降级并发轮询。"""
+    """Manages WebSocket client subscriptions with live upstream feeds and polling fallback."""
 
     def __init__(
         self, provider: MarketDataProvider, bar_store: BarStoreService, poll_interval_sec: int = 5,
@@ -135,7 +135,7 @@ class QuoteStreamer:
         self._stop_event = asyncio.Event()
 
     def get_fresh_quote(self, symbol: str, max_age_sec: float = 30.0) -> QuoteModel | None:
-        """读取仍处于新鲜有效期内的实时缓存报价，供 REST /api/quote 优先复用。"""
+        """Return a fresh cached live quote for REST /api/quote reuse."""
         sym = symbol.strip().upper()
         cached_at = self._quote_cached_at.get(sym)
         if cached_at is None or (time.monotonic() - cached_at) > max_age_sec:
@@ -146,7 +146,7 @@ class QuoteStreamer:
         return q
 
     def seed_quote(self, quote: QuoteModel) -> None:
-        """将 REST 拉取的较新报价写入缓存，避免旧时间戳覆盖已有实时推送。"""
+        """Seed a fresher REST quote into cache without letting stale timestamps overwrite live ticks."""
         sym = quote.symbol.strip().upper()
         cur = self._latest_quotes.get(sym)
         cached_at = self._quote_cached_at.get(sym, 0.0)
@@ -169,7 +169,7 @@ class QuoteStreamer:
         return {"type": "stream_status", "mode": self._stream_mode, "provider": self._provider_label(), "connected": True}
 
     def reload_watchlist_symbols(self) -> set[str]:
-        """从自选表重载需后台实时录制的全部标的（股票/ETF/大宗商品/外汇/加密）。"""
+        """Reload all watchlist symbols for background live bar recording."""
         if not self.record_watchlist:
             return set()
         try:
@@ -177,7 +177,7 @@ class QuoteStreamer:
                 rows = conn.execute("SELECT symbol FROM watchlist").fetchall()
             syms = {str(r["symbol"]).strip().upper() for r in rows if r["symbol"] and str(r["symbol"]).strip()}
         except Exception as exc:
-            logger.debug("加载自选录制列表失败: %s", exc)
+            logger.debug("Failed to reload watchlist recording symbols: %s", exc)
             return self._watchlist_symbols
         self._watchlist_symbols = syms
         self._sync_yahoo_subscriptions()
@@ -474,7 +474,7 @@ class QuoteStreamer:
         try:
             return await asyncio.to_thread(self.bar_store.save_live_bars_batch, entries)
         except Exception as exc:
-            logger.debug("实时 K 线批量落库失败，稍后重试: %s", exc)
+            logger.debug("Live bar batch persist failed; will retry: %s", exc)
             for k, v in snapshot.items():
                 self._pending_persist.setdefault(k, v)
             return 0
@@ -523,7 +523,7 @@ class QuoteStreamer:
                     self._quote_cached_at[sym] = time.monotonic()
                     await self._broadcast_symbol_update(sym, quote=q, bars_to_send={})
                 except Exception as exc:
-                    logger.debug("报价拉取失败 %s: %s", sym, exc)
+                    logger.debug("Quote fetch failed for %s: %s", sym, exc)
 
         async def _do_bar(sym: str, iv: str) -> None:
             async with sem:
@@ -568,7 +568,7 @@ class QuoteStreamer:
                                 self._quote_cached_at[sym] = now_mono
                         await self._broadcast_symbol_update(sym, quote=synced_quote, bars_to_send={(sym, iv): fetched_bar})
                 except Exception as exc:
-                    logger.debug("K 线拉取失败 %s %s: %s", sym, iv, exc)
+                    logger.debug("Bar fetch failed for %s %s: %s", sym, iv, exc)
 
         if (tasks := [_do_quote(s) for s in symbols] + [_do_bar(s, iv) for s, iv in pairs]):
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -587,7 +587,7 @@ class QuoteStreamer:
             await self._fetch_and_broadcast(list(self._symbol_clients.keys())[:20], list(self._pair_clients.keys())[:6], refresh_bars=True)
 
     async def _poll_silent_overnight_symbols(self, *, include_watchlist: bool = False) -> None:
-        """在美股夜盘期间，为 Yahoo WS 未推流的美股标的（活跃图表 + 自选全量）提供 Robinhood 15s 实时推送与基准修正。"""
+        """Poll Robinhood 15s fallback quotes/bars for silent US equities during overnight sessions."""
         if not self.enable_yahoo_ws or not settings.openview_enable_overnight_backfill or not self._clients:
             return
         now_sec = int(time.time())
@@ -609,7 +609,7 @@ class QuoteStreamer:
         try:
             raw_map = await fetch_overnight_batch_raw(target_syms, rh_interval="15second", span="hour", chunk_size=25)
         except Exception as exc:
-            logger.debug("夜盘静默标的兜底拉取失败: %s", exc)
+            logger.debug("Overnight silent-symbol fallback failed: %s", exc)
             return
 
         active_ov_syms = [sym for sym, raw_15s in raw_map.items() if raw_15s and (now_sec - raw_15s[-1].ts) <= 600]
@@ -681,10 +681,10 @@ class QuoteStreamer:
             try:
                 await asyncio.to_thread(self.bar_store.save_overnight_bars_batch, persist_entries)
             except Exception as exc:
-                logger.debug("夜盘实时兜底柱落库跳过: %s", exc)
+                logger.debug("Overnight fallback bar persist skipped: %s", exc)
 
     async def _poll_silent_us_session_symbols(self, *, include_watchlist: bool = False) -> None:
-        """在美股盘前/盘中/盘后期间，为 Yahoo WS 未推流的静默美股标的提供报价与活跃图表柱兜底轮询。"""
+        """Poll fallback quotes and active chart bars for silent US equities during pre/regular/post sessions."""
         if not self.enable_yahoo_ws or not self._clients:
             return
         now_sec = int(time.time())
@@ -755,7 +755,7 @@ class QuoteStreamer:
         await asyncio.gather(*(_refresh_us_one(s) for s in target_syms), return_exceptions=True)
 
     async def _poll_silent_us_symbols(self, *, include_watchlist: bool = False) -> None:
-        """按当前美股时段分派夜盘（Robinhood 15s）或盘前/盘中/盘后（Yahoo v8）静默美股轮询。"""
+        """Dispatch silent US equity polling to Robinhood (overnight) or Yahoo v8 (pre/regular/post)."""
         sess = classify_us_equity_session(int(time.time()))[0]
         if sess == "overnight":
             await self._poll_silent_overnight_symbols(include_watchlist=include_watchlist)
@@ -763,7 +763,7 @@ class QuoteStreamer:
             await self._poll_silent_us_session_symbols(include_watchlist=include_watchlist)
 
     async def _poll_silent_non_us_symbols(self) -> None:
-        """每 15s 刷新未获 WS 推流的非美股/非加密标的（COMEX 期货、外汇、开市指数与亚太），休市跳过并公平轮转。"""
+        """Refresh non-US/non-crypto symbols without recent WS ticks every 15s, skipping closed markets fairly."""
         if not (self.enable_yahoo_ws or self.enable_okx_ws or self.enable_tv_ws) or not self._clients:
             return
         now_mono = time.monotonic()
@@ -873,7 +873,7 @@ class QuoteStreamer:
                     await self._tick_once()
                     wait_timeout = self.poll_interval_sec
             except Exception as exc:
-                logger.debug("WebSocket 广播循环异常: %s", exc)
+                logger.debug("WebSocket streamer loop error: %s", exc)
                 wait_timeout = self.poll_interval_sec
             try:
                 await asyncio.wait_for(self._stop_event.wait(), timeout=wait_timeout)

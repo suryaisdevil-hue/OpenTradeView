@@ -1,4 +1,4 @@
-"""市场全景服务：大盘云图 Treemap、市场筛选器、财报分红日历与聚合新闻流。"""
+"""Market hub service: heatmap treemap, screener, earnings/dividend calendar, macro shield, signal scanner, and news."""
 
 from __future__ import annotations
 
@@ -43,9 +43,17 @@ class CoreSymbolMeta:
 
 CORE_UNIVERSE: list[CoreSymbolMeta] = [CoreSymbolMeta(s, n, sec, mc, pe, tuple(tags)) for s, n, sec, mc, pe, tags in load_defaults()["core_universe"]]
 CORE_META_MAP: dict[str, CoreSymbolMeta] = {m.symbol: m for m in CORE_UNIVERSE}
-CATEGORY_TO_SECTOR = {"美股/ETF": "美股自选", "期货/贵金属/外汇": "期货与外汇", "加密货币": "加密货币"}
+CATEGORY_TO_SECTOR = {
+    "US Stocks / ETF": "US Watchlist",
+    "Futures / Metals / FX": "Futures & FX",
+    "Crypto": "Crypto",
+    # Legacy Chinese DB values for backward compatibility
+    "美股/ETF": "US Watchlist",
+    "期货/贵金属/外汇": "Futures & FX",
+    "加密货币": "Crypto",
+}
 _VALID_SCREENER_SORTS = {"symbol", "price", "change_percent", "amplitude_pct", "volume", "dollar_volume", "market_cap", "pe_ratio", "rsi14"}
-_PRESET_REPO = SqliteTableRepo("heatmap_presets", not_found_msg="云图预设不存在")
+_PRESET_REPO = SqliteTableRepo("heatmap_presets", not_found_msg="Heatmap preset not found")
 
 
 def _compute_rsi14(closes: list[float]) -> float | None:
@@ -61,11 +69,11 @@ def compute_macro_shield_from_inputs(
     vix_close: float | None,
     updated_at: int | None = None,
 ) -> MacroShieldResponse:
-    """5 维白盒宏观风控护盾：趋势(20) + 广度(20) + 波动VIX(20) + 领涨新高(20) + 信用利差HYG/IEF(20)。"""
+    """5-dimension transparent Macro Risk Shield: Trend(20) + Breadth(20) + VIX(20) + Leadership(20) + Credit HYG/IEF(20)."""
     now_ts = updated_at or int(time.time())
     dims: list[MacroShieldDimensionModel] = []
 
-    # 1. 趋势结构 (SPY / QQQ vs MA50 & MA200)
+    # 1. Trend Structure (SPY / QQQ vs MA50 & MA200)
     trend_score = 10.0
     trend_parts: list[str] = []
     trend_hits = 0
@@ -91,13 +99,13 @@ def compute_macro_shield_from_inputs(
         trend_score = round((trend_hits / trend_checks) * 20.0, 1)
     trend_status: Literal["bull", "neutral", "bear"] = "bull" if trend_score >= 15 else ("bear" if trend_score <= 7 else "neutral")
     dims.append(MacroShieldDimensionModel(
-        key="trend", label="指数趋势", score=trend_score, max_score=20.0, status=trend_status,
-        detail=" · ".join(trend_parts) if trend_parts else "指数日线数据不足，暂按中性",
+        key="trend", label="Index Trend", score=trend_score, max_score=20.0, status=trend_status,
+        detail=" · ".join(trend_parts) if trend_parts else "Insufficient index daily data; scored neutral",
     ))
 
-    # 2. 市场广度 (Advancing + SMA50 + SMA200)
+    # 2. Market Breadth (Advancing + SMA50 + SMA200)
     breadth_score = 10.0
-    breadth_detail = "暂无宽度快照"
+    breadth_detail = "Breadth snapshot unavailable"
     if overview is not None:
         b = overview.breadth
         adv_pct = b.advancing.up_pct
@@ -105,45 +113,45 @@ def compute_macro_shield_from_inputs(
         s200_pct = b.sma200.up_pct
         avg_b = (adv_pct * 0.4 + s50_pct * 0.35 + s200_pct * 0.25)
         breadth_score = round(max(0.0, min(20.0, (avg_b / 70.0) * 20.0)), 1)
-        breadth_detail = f"涨 {adv_pct:.0f}% · >MA50 {s50_pct:.0f}% · >MA200 {s200_pct:.0f}%"
+        breadth_detail = f"Adv {adv_pct:.0f}% · >MA50 {s50_pct:.0f}% · >MA200 {s200_pct:.0f}%"
     b_status: Literal["bull", "neutral", "bear"] = "bull" if breadth_score >= 13 else ("bear" if breadth_score <= 7 else "neutral")
-    dims.append(MacroShieldDimensionModel(key="breadth", label="市场广度", score=breadth_score, max_score=20.0, status=b_status, detail=breadth_detail))
+    dims.append(MacroShieldDimensionModel(key="breadth", label="Market Breadth", score=breadth_score, max_score=20.0, status=b_status, detail=breadth_detail))
 
-    # 3. 恐慌波动 (VIX)
+    # 3. Volatility (VIX)
     if vix_close is None or vix_close <= 0:
         vol_score = 12.0
-        vol_detail = "VIX 暂缺，按中性计"
+        vol_detail = "VIX unavailable; scored neutral"
     elif vix_close < 16.0:
         vol_score = 20.0
-        vol_detail = f"VIX {vix_close:.2f}（低波稳态）"
+        vol_detail = f"VIX {vix_close:.2f} (Low Vol)"
     elif vix_close < 20.0:
         vol_score = 15.0
-        vol_detail = f"VIX {vix_close:.2f}（正常波动）"
+        vol_detail = f"VIX {vix_close:.2f} (Normal)"
     elif vix_close < 25.0:
         vol_score = 10.0
-        vol_detail = f"VIX {vix_close:.2f}（情绪偏谨慎）"
+        vol_detail = f"VIX {vix_close:.2f} (Cautious)"
     elif vix_close < 32.0:
         vol_score = 4.0
-        vol_detail = f"VIX {vix_close:.2f}（高波避险区）"
+        vol_detail = f"VIX {vix_close:.2f} (Elevated Risk)"
     else:
         vol_score = 0.0
-        vol_detail = f"VIX {vix_close:.2f}（极端恐慌）"
+        vol_detail = f"VIX {vix_close:.2f} (Extreme Fear)"
     v_status: Literal["bull", "neutral", "bear"] = "bull" if vol_score >= 14 else ("bear" if vol_score <= 6 else "neutral")
-    dims.append(MacroShieldDimensionModel(key="volatility", label="恐慌波动", score=vol_score, max_score=20.0, status=v_status, detail=vol_detail))
+    dims.append(MacroShieldDimensionModel(key="volatility", label="Volatility (VIX)", score=vol_score, max_score=20.0, status=v_status, detail=vol_detail))
 
-    # 4. 领涨强弱 (52W 新高/新低)
+    # 4. Market Leadership (52W Highs/Lows)
     lead_score = 10.0
-    lead_detail = "新高新低暂缺"
+    lead_detail = "52W H/L unavailable"
     if overview is not None and overview.breadth.new_high_low.total > 0:
         nh = overview.breadth.new_high_low
         lead_score = round(max(0.0, min(20.0, (nh.up_pct / 75.0) * 20.0)), 1)
-        lead_detail = f"新高 {nh.up_count} / 新低 {nh.down_count} ({nh.up_pct:.0f}%)"
+        lead_detail = f"52W High {nh.up_count} / Low {nh.down_count} ({nh.up_pct:.0f}%)"
     l_status: Literal["bull", "neutral", "bear"] = "bull" if lead_score >= 13 else ("bear" if lead_score <= 7 else "neutral")
-    dims.append(MacroShieldDimensionModel(key="leadership", label="新高领涨", score=lead_score, max_score=20.0, status=l_status, detail=lead_detail))
+    dims.append(MacroShieldDimensionModel(key="leadership", label="52W Leadership", score=lead_score, max_score=20.0, status=l_status, detail=lead_detail))
 
-    # 5. 信用风险偏好 (HYG/IEF 20D 比率变化)
+    # 5. Credit Risk Appetite (HYG/IEF 20D ratio)
     credit_score = 10.0
-    credit_detail = "HYG/IEF 暂缺"
+    credit_detail = "HYG/IEF unavailable"
     hyg = daily_closes.get("HYG") or []
     ief = daily_closes.get("IEF") or []
     if len(hyg) >= 21 and len(ief) >= 21 and ief[-1] > 0 and ief[-21] > 0:
@@ -151,29 +159,29 @@ def compute_macro_shield_from_inputs(
         r_prev = hyg[-21] / ief[-21]
         chg_pct = ((r_now / r_prev) - 1.0) * 100.0 if r_prev > 0 else 0.0
         credit_score = round(max(0.0, min(20.0, 10.0 + chg_pct * 4.0)), 1)
-        credit_detail = f"HYG/IEF 20日 {chg_pct:+.2f}%"
+        credit_detail = f"HYG/IEF 20D {chg_pct:+.2f}%"
     c_status: Literal["bull", "neutral", "bear"] = "bull" if credit_score >= 13 else ("bear" if credit_score <= 7 else "neutral")
-    dims.append(MacroShieldDimensionModel(key="credit", label="信用利差", score=credit_score, max_score=20.0, status=c_status, detail=credit_detail))
+    dims.append(MacroShieldDimensionModel(key="credit", label="Credit Spread", score=credit_score, max_score=20.0, status=c_status, detail=credit_detail))
 
     total_score = round(sum(d.score for d in dims), 1)
     if total_score >= 65.0:
         regime: Literal["OFFENSIVE", "NEUTRAL", "DEFENSIVE"] = "OFFENSIVE"
-        label = "进攻区"
+        label = "Risk-On"
         size_mult = 1.0
         allow_long = True
-        summary = f"宏观 5 维评分 {total_score:.0f}/100，市场结构健康，允许标准仓位开多"
+        summary = f"Macro Shield {total_score:.0f}/100 — healthy structure, standard long sizing allowed."
     elif total_score >= 40.0:
         regime = "NEUTRAL"
-        label = "中性谨慎"
+        label = "Neutral / Cautious"
         size_mult = 0.6
         allow_long = True
-        summary = f"宏观 5 维评分 {total_score:.0f}/100，市场震荡分化，新开多头仓位自动缩减至 0.6x"
+        summary = f"Macro Shield {total_score:.0f}/100 — mixed market, new longs scaled down to 0.6x."
     else:
         regime = "DEFENSIVE"
-        label = "防守警戒"
+        label = "Defensive"
         size_mult = 0.25
         allow_long = False
-        summary = f"宏观 5 维评分 {total_score:.0f}/100 触发防守护盾，建议停止追多并控制敞口"
+        summary = f"Macro Shield {total_score:.0f}/100 — defensive regime, new longs paused to protect capital."
 
     return MacroShieldResponse(
         updated_at=now_ts,
@@ -200,7 +208,7 @@ def evaluate_dip_pullback_signal(
     spy_closes: np.ndarray | None,
     vix_val: float | None,
 ) -> SignalScannerItemModel | None:
-    """评估单只美股是否命中 A/B/C 三级左侧抄底或右侧破底翻/强势回踩信号。"""
+    """Evaluate whether a US equity triggers an A/B/C left-side dip or right-side reclaim/pullback signal."""
     n = len(closes)
     if n < 60:
         return None
@@ -244,7 +252,7 @@ def evaluate_dip_pullback_signal(
     dist_ma200w = round((px / ma200w - 1.0) * 100.0, 2) if ma200w and ma200w > 0 else None
     dist_ma20 = (px / ma20 - 1.0) * 100.0 if ma20 > 0 else 0.0
 
-    # 破底翻检测：近 6 根 K 线曾跌破前 20 日区间低点，但最新收盘放量站回该支撑上方
+    # False-breakdown reclaim: dipped below prior 20D low within 6 bars, reclaimed on elevated volume
     reclaim_support = False
     if n >= 28:
         prior_20_low = float(np.min(lows[-26:-6]))
@@ -254,7 +262,7 @@ def evaluate_dip_pullback_signal(
             reclaim_support = True
 
     reasons: list[str] = []
-    # A 级左侧：回踩 200 周线 ±10%（或深跌>=28%近200日线）+ 缩量 + 恐慌 VIX >= 25
+    # Grade A Left-Side: 200W MA +/-10% (or >=28% drawdown near 200D MA) + low vol + VIX >= 25
     near_200w = dist_ma200w is not None and -10.0 <= dist_ma200w <= 10.0
     deep_dip = dd_52w is not None and dd_52w <= -28.0
     shrinking = vol_ratio is not None and vol_ratio <= 0.78
@@ -262,73 +270,73 @@ def evaluate_dip_pullback_signal(
 
     if (near_200w or (deep_dip and dist_ma200 is not None and dist_ma200 <= 5.0)) and shrinking and panic_vix:
         if near_200w:
-            reasons.append(f"回踩200周线 ({dist_ma200w:+.1f}%)")
+            reasons.append(f"200W MA test ({dist_ma200w:+.1f}%)")
         if dd_52w is not None:
-            reasons.append(f"52周回撤 {dd_52w:.1f}%")
-        reasons.append(f"极致缩量 量比 {vol_ratio:.2f}")
-        reasons.append(f"VIX={vix_val:.1f} 恐慌区")
+            reasons.append(f"52W drawdown {dd_52w:.1f}%")
+        reasons.append(f"Dry-up vol ratio {vol_ratio:.2f}")
+        reasons.append(f"VIX={vix_val:.1f} fear zone")
         return SignalScannerItemModel(
-            symbol=symbol, name=name, sector=sector, grade="A", side="left", tag="A级左侧 · 黄金坑",
+            symbol=symbol, name=name, sector=sector, grade="A", side="left", tag="Grade A Left · Capitulation Dip",
             price=round(px, 4), change_percent=None if chg_pct is None else round(chg_pct, 2),
             drawdown_52w_pct=None if dd_52w is None else round(dd_52w, 2), rs_vs_spy_20d=rs_vs_spy,
             vol_ratio=vol_ratio, dist_ma200_pct=dist_ma200, dist_ma200w_pct=dist_ma200w,
             vcp_ratio=vcp_ratio, reasons=reasons,
         )
 
-    # A 级右侧：放量破底翻 + RS 强于大盘
+    # Grade A Right-Side: volume reclaim + RS > SPY
     if reclaim_support and rs_vs_spy is not None and rs_vs_spy > 0 and (chg_pct or 0.0) >= spy_day_chg:
-        reasons.append("放量破底翻站稳前低")
-        reasons.append(f"20日相对SPY走强 {rs_vs_spy:+.1f}%")
+        reasons.append("Volume reclaim above prior 20D low")
+        reasons.append(f"20D RS vs SPY {rs_vs_spy:+.1f}%")
         return SignalScannerItemModel(
-            symbol=symbol, name=name, sector=sector, grade="A", side="right", tag="A级右侧 · 破底翻RS",
+            symbol=symbol, name=name, sector=sector, grade="A", side="right", tag="Grade A Right · Reclaim + RS",
             price=round(px, 4), change_percent=None if chg_pct is None else round(chg_pct, 2),
             drawdown_52w_pct=None if dd_52w is None else round(dd_52w, 2), rs_vs_spy_20d=rs_vs_spy,
             vol_ratio=vol_ratio, dist_ma200_pct=dist_ma200, dist_ma200w_pct=dist_ma200w,
             vcp_ratio=vcp_ratio, reasons=reasons,
         )
 
-    # B 级左侧：贴近/跌破 200 日线 + 缩量或 VCP 波动收敛
+    # Grade B Left-Side: near/below 200D MA + dry-up vol or VCP contraction
     vcp_tight = vcp_ratio is not None and vcp_ratio <= 0.75
     near_200d_dip = dist_ma200 is not None and -12.0 <= dist_ma200 <= 3.0
     if near_200d_dip and (shrinking or vcp_tight):
-        reasons.append(f"MA200 偏离 {dist_ma200:+.1f}%")
+        reasons.append(f"vs MA200 {dist_ma200:+.1f}%")
         if shrinking and vol_ratio is not None:
-            reasons.append(f"5/20日缩量 {vol_ratio:.2f}")
+            reasons.append(f"5/20D vol ratio {vol_ratio:.2f}")
         if vcp_tight and vcp_ratio is not None:
-            reasons.append(f"VCP收敛 {vcp_ratio:.2f}")
+            reasons.append(f"VCP tight {vcp_ratio:.2f}")
         return SignalScannerItemModel(
-            symbol=symbol, name=name, sector=sector, grade="B", side="left", tag="B级左侧 · 击球VCP",
+            symbol=symbol, name=name, sector=sector, grade="B", side="left", tag="Grade B Left · VCP Strike Zone",
             price=round(px, 4), change_percent=None if chg_pct is None else round(chg_pct, 2),
             drawdown_52w_pct=None if dd_52w is None else round(dd_52w, 2), rs_vs_spy_20d=rs_vs_spy,
             vol_ratio=vol_ratio, dist_ma200_pct=dist_ma200, dist_ma200w_pct=dist_ma200w,
             vcp_ratio=vcp_ratio, reasons=reasons,
         )
 
-    # B 级右侧：多头排列 (px > ma50 > ma200) + 回踩 MA20 (-3% ~ +3.5%) + RS > 0
+    # Grade B Right-Side: uptrend stack (px > ma50 > ma200) + MA20 pullback + RS > 0
     if ma200 is not None and px > ma50 > ma200 and -3.0 <= dist_ma20 <= 3.5 and (rs_vs_spy is None or rs_vs_spy > 0):
-        reasons.append("多头排列回踩MA20")
+        reasons.append("Uptrend pullback to MA20")
         if rs_vs_spy is not None:
             reasons.append(f"RS vs SPY {rs_vs_spy:+.1f}%")
         if vcp_tight and vcp_ratio is not None:
-            reasons.append(f"波动收敛 {vcp_ratio:.2f}")
+            reasons.append(f"Vol contraction {vcp_ratio:.2f}")
         return SignalScannerItemModel(
-            symbol=symbol, name=name, sector=sector, grade="B", side="right", tag="B级右侧 · 强势回踩",
+            symbol=symbol, name=name, sector=sector, grade="B", side="right", tag="Grade B Right · Trend Pullback",
             price=round(px, 4), change_percent=None if chg_pct is None else round(chg_pct, 2),
             drawdown_52w_pct=None if dd_52w is None else round(dd_52w, 2), rs_vs_spy_20d=rs_vs_spy,
             vol_ratio=vol_ratio, dist_ma200_pct=dist_ma200, dist_ma200w_pct=dist_ma200w,
             vcp_ratio=vcp_ratio, reasons=reasons,
         )
 
-    # C 级观察/底仓：贴近 MA200 (±5%) 或距52周高回撤 >= 15% 且缩量
+    # Grade C Watchlist: near MA200 (+/-5%) or >=15% off 52W high on light volume
     if (dist_ma200 is not None and -5.0 <= dist_ma200 <= 5.0) or (dd_52w is not None and dd_52w <= -15.0 and (vol_ratio is None or vol_ratio <= 0.92)):
         if dist_ma200 is not None and -5.0 <= dist_ma200 <= 5.0:
-            reasons.append(f"贴近200日线 ({dist_ma200:+.1f}%)")
+            reasons.append(f"Near 200D MA ({dist_ma200:+.1f}%)")
         if dd_52w is not None and dd_52w <= -15.0:
-            reasons.append(f"52周回撤 {dd_52w:.1f}%")
+            reasons.append(f"52W drawdown {dd_52w:.1f}%")
         if vol_ratio is not None:
-            reasons.append(f"量比 {vol_ratio:.2f}")
+            reasons.append(f"Vol ratio {vol_ratio:.2f}")
         return SignalScannerItemModel(
-            symbol=symbol, name=name, sector=sector, grade="C", side="left", tag="C级观察 · 底仓区间",
+            symbol=symbol, name=name, sector=sector, grade="C", side="left", tag="Grade C Watch · Starter Zone",
             price=round(px, 4), change_percent=None if chg_pct is None else round(chg_pct, 2),
             drawdown_52w_pct=None if dd_52w is None else round(dd_52w, 2), rs_vs_spy_20d=rs_vs_spy,
             vol_ratio=vol_ratio, dist_ma200_pct=dist_ma200, dist_ma200w_pct=dist_ma200w,
@@ -346,7 +354,7 @@ class _SymbolSnap:
 
 
 class MarketHubService:
-    """提供全市场筛选器、大盘云图 Treemap、财报日历与聚合新闻服务。"""
+    """Provides market screener, heatmap treemap, calendar, macro shield, scanner, and aggregated news."""
 
     def __init__(self, provider: MarketDataProvider, db_path: str) -> None:
         self._provider, self._db_path = provider, db_path
@@ -367,7 +375,7 @@ class MarketHubService:
         if (meta := CORE_META_MAP.get(sym)) is not None:
             return meta.name, meta.sector, meta.market_cap_b * 1e9, meta.pe_est
         wl = wl_map.get(sym)
-        return (wl[0], CATEGORY_TO_SECTOR.get(wl[1], wl[1]), 50e9, None) if wl else (sym, "其他标的", 50e9, None)
+        return (wl[0], CATEGORY_TO_SECTOR.get(wl[1], wl[1]), 50e9, None) if wl else (sym, "Other", 50e9, None)
 
     def _load_watchlist_rows(self) -> list[dict[str, Any]]:
         with get_db(self._db_path) as conn:
@@ -506,7 +514,7 @@ class MarketHubService:
 
     @staticmethod
     def _build_heatmap_sectors(raw_items: list[HeatmapItemModel]) -> list[HeatmapSectorModel]:
-        """将个股清单同时聚合为二级行业（Industry）与一级板块（Sector）两层嵌套统计结构。"""
+        """Aggregate flat items into two-level Sector -> Industry nested heatmap summaries."""
         sector_map: dict[str, list[HeatmapItemModel]] = {}
         for item in raw_items:
             sector_map.setdefault(item.sector, []).append(item)
@@ -559,7 +567,7 @@ class MarketHubService:
     async def get_heatmap(self, preset: str = "sp_core", group_id: str = "all", session_mode: Literal["eth", "rth"] = "eth") -> HeatmapResponse:
         now_session, _ = classify_us_equity_session(int(time.time()))
         eff_session = now_session if session_mode == "eth" else "regular"
-        eff_label = SESSION_LABELS.get(eff_session, "盘中") if session_mode == "eth" else "仅盘中(RTH)"
+        eff_label = SESSION_LABELS.get(eff_session, "Regular") if session_mode == "eth" else "RTH Only"
 
         if preset in FULL_MAP_PRESETS:
             cache_key = f"{preset}:{session_mode}:{eff_session}"
@@ -584,7 +592,7 @@ class MarketHubService:
                     return resp
             except Exception:
                 pass
-            # 外网不可达时平滑降级为本地核心成分股池
+            # Fall back gracefully to local core universe when external scanner is unreachable
             fallback_tag = str(FULL_MAP_PRESETS[preset].get("fallback_tag") or "sp_core")
             wl_rows = self._load_watchlist_rows()
             symbols = [m.symbol for m in CORE_UNIVERSE if fallback_tag in m.tags]
@@ -612,11 +620,11 @@ class MarketHubService:
             )
 
         wl_rows = self._load_watchlist_rows()
-        preset_name, kind = "标普核心板块云图", "system"
+        preset_name, kind = "S&P Core Heatmap", "system"
         if preset == "nasdaq_core":
-            preset_name, symbols = "纳指核心科技云图", [m.symbol for m in CORE_UNIVERSE if "nasdaq_core" in m.tags]
+            preset_name, symbols = "Nasdaq Core Tech Heatmap", [m.symbol for m in CORE_UNIVERSE if "nasdaq_core" in m.tags]
         elif preset == "watchlist":
-            preset_name, kind = "我的自选股云图", "watchlist"
+            preset_name, kind = "Watchlist Heatmap", "watchlist"
             symbols = [str(r["symbol"]) for r in wl_rows if group_id == "all" or str(r.get("group_id") or "default") == group_id]
         elif (custom := {p.id: p for p in self.list_heatmap_presets()}.get(preset)) is not None and preset != "sp_core":
             preset_name, kind, symbols = custom.name, custom.kind, custom.symbols
@@ -633,7 +641,7 @@ class MarketHubService:
             for sym in dict.fromkeys(symbols)
             if (s := snaps.get(sym)) is not None
         ]
-        # 自定义云图/自选云图在 ETH 盘外同样并发叠加 Robinhood 实时扩展盘报价
+        # Overlay live Robinhood extended-hours quotes on custom/watchlist heatmaps outside RTH
         if session_mode == "eth" and eff_session in ("overnight", "pre", "post") and raw_items and isinstance(self._provider, (YahooProvider, CompositeMarketDataProvider)):
             try:
                 all_syms = [it.symbol for it in raw_items]
@@ -689,7 +697,7 @@ class MarketHubService:
     async def _ensure_long_daily_arrays(
         self, symbols: list[str], *, period: str = "2y"
     ) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
-        """批量获取用于均线/VCP/RS 扫描的日线 (high, low, close, volume) 数组（优先内存缓存与 SQLite）。"""
+        """Batch-load daily (high, low, close, volume) arrays for MA/VCP/RS scanning (memory + SQLite first)."""
         unique_syms = list(dict.fromkeys(s.strip().upper() for s in symbols if s.strip()))
         out: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
         need_dl: list[str] = []

@@ -1,4 +1,4 @@
-"""欧易（OKX）v5 公开 WebSocket 实时行情流客户端（tickers 通道 + 20s 文本 ping 心跳 + 映射还原）。"""
+"""OKX v5 public WebSocket live market stream client (tickers channel, 20s text ping, symbol mapping)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def normalize_okx_ticker(
     orig_symbol: str,
     prev_quote: QuoteModel | None = None,
 ) -> tuple[QuoteModel, int, float | None] | None:
-    """将 OKX WS tickers 推送数据规整为 (QuoteModel, tick_ts, rolling_24h_volume)。"""
+    """Normalize an OKX WS ticker payload into (QuoteModel, tick_ts, rolling_24h_volume)."""
     sym = orig_symbol.strip().upper()
     price = clean_float(raw.get("last"))
     if not sym or price is None or price <= 0:
@@ -76,7 +76,7 @@ def normalize_okx_ticker(
 
 
 class OkxLiveClient:
-    """带自动重连、原始/映射代码多对一扇出与增量订阅同步的 OKX WebSocket 客户端。"""
+    """Auto-reconnecting OKX WebSocket client with symbol fan-out and incremental subscription sync."""
 
     def __init__(
         self,
@@ -214,7 +214,7 @@ class OkxLiveClient:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning("OKX WebSocket 连接异常，准备重连: %s", exc)
+                logger.warning("OKX WebSocket error, reconnecting: %s", exc)
             finally:
                 if sync_task and not sync_task.done():
                     sync_task.cancel()

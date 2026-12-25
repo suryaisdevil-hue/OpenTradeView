@@ -1,4 +1,4 @@
-/** 美股 23/5 交易时段判定与大盘云图/全景 ETH/RTH 自动切换工具（与后端 sessions.py 对齐）。 */
+/** US 23/5 market session classification and auto ETH/RTH mode selection (aligned with backend sessions.py). */
 
 export type UsMarketSession = "regular" | "pre" | "post" | "overnight" | "closed";
 export type MarketSessionPreference = "auto" | "eth" | "rth";
@@ -22,14 +22,14 @@ const WEEKDAY_MAP: Record<string, number> = {
 };
 
 const SESSION_LABELS: Record<UsMarketSession, string> = {
-  regular: "盘中",
-  pre: "盘前",
-  post: "盘后",
-  overnight: "夜盘",
-  closed: "休市",
+  regular: "Regular",
+  pre: "Pre-Market",
+  post: "After-Hours",
+  overnight: "Overnight",
+  closed: "Closed",
 };
 
-/** 将任意时间映射为美东时间下的美股 23/5 交易时段。 */
+/** Maps any timestamp into its US 23/5 market session in Eastern Time. */
 export function classifyUsMarketSession(date: Date = new Date()): UsMarketSession {
   const parts = ET_FORMATTER.formatToParts(date);
   let weekday = 0;
@@ -57,7 +57,7 @@ export function classifyUsMarketSession(date: Date = new Date()): UsMarketSessio
   return "post";
 }
 
-/** 根据用户偏好（auto/eth/rth）和当前美股时段解析实际请求的 session_mode。 */
+/** Resolves the effective session_mode (eth/rth) from user preference and current US market session. */
 export function resolveEffectiveSessionMode(
   preference: MarketSessionPreference,
   session: UsMarketSession

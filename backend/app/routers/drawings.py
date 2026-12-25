@@ -1,4 +1,4 @@
-"""图表画线对象 CRUD 持久化路由。"""
+"""Chart drawing object CRUD persistence routes."""
 
 import time
 import uuid
@@ -10,7 +10,7 @@ from app.db import get_db
 from app.models import DrawingCreateRequest, DrawingModel, DrawingUpdateRequest
 
 router = APIRouter(prefix="/api/drawings", tags=["drawings"])
-_REPO = SqliteTableRepo("drawings", not_found_msg="画线对象不存在")
+_REPO = SqliteTableRepo("drawings", not_found_msg="Drawing not found")
 
 
 def _row_to_drawing(r) -> DrawingModel:
@@ -55,7 +55,7 @@ def update_drawing(request: Request, drawing_id: str, payload: DrawingUpdateRequ
     with get_db(request.app.state.db_path, write=True) as conn:
         ex = conn.execute("SELECT * FROM drawings WHERE id = ?", (drawing_id,)).fetchone()
         if ex is None:
-            raise HTTPException(status_code=404, detail="画线对象不存在")
+            raise HTTPException(status_code=404, detail="Drawing not found")
         cur = _row_to_drawing(ex)
         pts = payload.points if payload.points is not None else cur.points
         style = payload.style if payload.style is not None else cur.style

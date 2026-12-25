@@ -9,7 +9,7 @@ import { simulateIndicatorSignalBacktest } from "../utils/pineSignalBacktest";
 import { formatPrice, formatUnixTime } from "../utils/time";
 
 function EquitySvgChart({ points, initialCash }: { points: BacktestEquityPoint[]; initialCash: number }) {
-  if (points.length < 2) return <div className="h-24 flex items-center justify-center text-[11px] text-[var(--tv-text-muted)]">暂无净值曲线</div>;
+  if (points.length < 2) return <div className="h-24 flex items-center justify-center text-[11px] text-[var(--tv-text-muted)]">No equity curve data</div>;
   const vals = points.map((p) => p.equity);
   const minV = Math.min(initialCash, ...vals), maxV = Math.max(initialCash, ...vals), span = Math.max(1e-6, maxV - minV);
   const W = 420, H = 104, P = 6;
@@ -20,8 +20,8 @@ function EquitySvgChart({ points, initialCash }: { points: BacktestEquityPoint[]
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-26">
       <line x1={P} y1={baseY} x2={W - P} y2={baseY} stroke="var(--tv-border)" strokeDasharray="3 3" strokeWidth={1} />
       <polyline fill="none" stroke={vals[vals.length - 1] >= initialCash ? "#26a69a" : "#ef5350"} strokeWidth={2} points={coords.join(" ")} />
-      <text x={P} y={12} fontSize="9" fill="var(--tv-text-muted)">峰值 {maxV.toFixed(0)}</text>
-      <text x={P} y={H - 4} fontSize="9" fill="var(--tv-text-muted)">低谷 {minV.toFixed(0)}</text>
+      <text x={P} y={12} fontSize="9" fill="var(--tv-text-muted)">Peak {maxV.toFixed(0)}</text>
+      <text x={P} y={H - 4} fontSize="9" fill="var(--tv-text-muted)">Trough {minV.toFixed(0)}</text>
     </svg>
   );
 }
@@ -67,11 +67,11 @@ export function BacktestLabPanel() {
   const applyRunToChart = (run: BacktestRunRecord, extraPlots = scriptOverlay?.plots ?? []) => {
     const markers: ScriptTradeMarker[] = [];
     for (const tr of run.trades) {
-      markers.push({ time: tr.entry_time, position: tr.side === "long" ? "belowBar" : "aboveBar", shape: tr.side === "long" ? "arrowUp" : "arrowDown", color: tr.side === "long" ? "#26a69a" : "#ef5350", text: tr.side === "long" ? "买" : "空" });
-      markers.push({ time: tr.exit_time, position: tr.side === "long" ? "aboveBar" : "belowBar", shape: tr.side === "long" ? "arrowDown" : "arrowUp", color: tr.pnl >= 0 ? "#26a69a" : "#f59e0b", text: "平" });
+      markers.push({ time: tr.entry_time, position: tr.side === "long" ? "belowBar" : "aboveBar", shape: tr.side === "long" ? "arrowUp" : "arrowDown", color: tr.side === "long" ? "#26a69a" : "#ef5350", text: tr.side === "long" ? "BUY" : "SHORT" });
+      markers.push({ time: tr.exit_time, position: tr.side === "long" ? "aboveBar" : "belowBar", shape: tr.side === "long" ? "arrowDown" : "arrowUp", color: tr.pnl >= 0 ? "#26a69a" : "#f59e0b", text: "EXIT" });
     }
     markers.sort((a, b) => a.time - b.time);
-    setScriptOverlay({ name: `回测买卖点 (${run.symbol})`, visible: true, plots: extraPlots, markers });
+    setScriptOverlay({ name: `Backtest Trades (${run.symbol})`, visible: true, plots: extraPlots, markers });
   };
 
   const handleRunBacktest = async () => {
@@ -94,7 +94,7 @@ export function BacktestLabPanel() {
         let { metrics, trades, equityCurve, markers } = pineRes;
         if (!metrics) {
           const sim = simulateIndicatorSignalBacktest({ bars: pane.bars, shapes: pineRes.shapes, labels: pineRes.labels, code, initialCash: cash, commissionRate: comm, slippageBps: slip });
-          if (!sim) throw new Error("该脚本仅为画线指标、未产生买卖信号（BUY/SELL），请使用带买卖信号的指标（如 ASM Pro）或 Pine strategy(...) 脚本进行回测");
+          if (!sim) throw new Error("This indicator emits no BUY/SELL trade signals. Use a signal indicator (e.g., ASM Pro) or a Pine strategy(...) script to backtest.");
           ({ metrics, trades, equityCurve, markers } = sim);
         }
         setLastBacktestRun({ id: `pine-${Date.now()}`, script_id: selectedScriptId || null, symbol: pane.symbol, interval: pane.interval, metrics, trades, equity_curve: equityCurve, created_at: Math.floor(Date.now() / 1000) });
@@ -102,27 +102,27 @@ export function BacktestLabPanel() {
       }
       setMobileSection("report");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "策略回测执行失败");
+      setErrorMsg(err instanceof Error ? err.message : "Backtest execution failed");
       setMobileSection("report");
     } finally { setRunning(false); }
   };
 
   const activeRun = lastBacktestRun;
   const kpis = activeRun ? [
-    { label: "总收益率", val: `${activeRun.metrics.total_return_pct >= 0 ? "+" : ""}${activeRun.metrics.total_return_pct.toFixed(2)}%`, cls: activeRun.metrics.total_return_pct >= 0 ? "text-[#26a69a]" : "text-[#ef5350]" },
-    { label: "年化收益", val: `${activeRun.metrics.annual_return_pct.toFixed(2)}%`, cls: "" },
-    { label: "胜率", val: `${activeRun.metrics.win_rate_pct.toFixed(1)}%`, cls: "" },
-    { label: "盈亏比", val: activeRun.metrics.profit_factor.toFixed(2), cls: "" },
-    { label: "最大回撤", val: `-${activeRun.metrics.max_drawdown_pct.toFixed(2)}%`, cls: "text-[#ef5350]" },
-    { label: "夏普比率", val: activeRun.metrics.sharpe_ratio.toFixed(2), cls: "" },
-    { label: "交易笔数", val: String(activeRun.metrics.total_trades), cls: "" },
-    { label: "期末净值", val: activeRun.metrics.final_equity.toFixed(0), cls: "text-[var(--tv-accent)]" },
+    { label: "Total Return", val: `${activeRun.metrics.total_return_pct >= 0 ? "+" : ""}${activeRun.metrics.total_return_pct.toFixed(2)}%`, cls: activeRun.metrics.total_return_pct >= 0 ? "text-[#26a69a]" : "text-[#ef5350]" },
+    { label: "CAGR", val: `${activeRun.metrics.annual_return_pct.toFixed(2)}%`, cls: "" },
+    { label: "Win Rate", val: `${activeRun.metrics.win_rate_pct.toFixed(1)}%`, cls: "" },
+    { label: "Profit Factor", val: activeRun.metrics.profit_factor.toFixed(2), cls: "" },
+    { label: "Max Drawdown", val: `-${activeRun.metrics.max_drawdown_pct.toFixed(2)}%`, cls: "text-[#ef5350]" },
+    { label: "Sharpe", val: activeRun.metrics.sharpe_ratio.toFixed(2), cls: "" },
+    { label: "Trades", val: String(activeRun.metrics.total_trades), cls: "" },
+    { label: "Final Equity", val: activeRun.metrics.final_equity.toFixed(0), cls: "text-[var(--tv-accent)]" },
   ] : [];
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 text-xs overflow-hidden">
       <div className="flex lg:hidden items-center gap-1 shrink-0 bg-[var(--tv-panel)] p-1 rounded border border-[var(--tv-border)]">
-        {([["config", "策略参数"], ["report", "回测报告"], ["history", `历史 (${backtestRuns.length})`]] as const).map(([id, label]) => (
+        {([["config", "Config"], ["report", "Report"], ["history", `History (${backtestRuns.length})`]] as const).map(([id, label]) => (
           <button key={id} onClick={() => setMobileSection(id)} className={`flex-1 py-1.5 rounded text-[11px] cursor-pointer transition ${mobileSection === id ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)]"}`}>{label}</button>
         ))}
       </div>
@@ -130,7 +130,7 @@ export function BacktestLabPanel() {
       <div className={`${mobileSection === "config" ? "flex flex-1" : "hidden"} lg:flex lg:flex-none lg:w-80 shrink-0 border border-[var(--tv-border)] rounded bg-[var(--tv-panel)] flex-col overflow-hidden`}>
         <div className="p-2 border-b border-[var(--tv-border)] space-y-2">
           <div className="flex items-center gap-1 bg-[var(--tv-bg)] p-0.5 rounded border border-[var(--tv-border)]">
-            {([["python", "Python (Backtesting.py)"], ["pine", "PineTS (浏览器)"]] as const).map(([k, lbl]) => (
+            {([["python", "Python (Backtesting.py)"], ["pine", "PineTS (Browser)"]] as const).map(([k, lbl]) => (
               <button key={k} onClick={() => setEngine(k)} className={`flex-1 py-1 rounded text-[11px] cursor-pointer ${engine === k ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)]"}`}>{lbl}</button>
             ))}
           </div>
@@ -138,7 +138,7 @@ export function BacktestLabPanel() {
             {filteredScripts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-            {[["初始资金", initialCash, setInitialCash, "1"], ["佣金 %", commissionPct, setCommissionPct, "0.01"], ["滑点 bps", slippageBps, setSlippageBps, "1"]].map(([lbl, val, setter, step]) => (
+            {[["Initial Cash", initialCash, setInitialCash, "1"], ["Comm %", commissionPct, setCommissionPct, "0.01"], ["Slip bps", slippageBps, setSlippageBps, "1"]].map(([lbl, val, setter, step]) => (
               <label key={lbl as string} className="space-y-0.5">
                 <span className="text-[var(--tv-text-muted)]">{lbl as string}</span>
                 <input type="number" step={step as string} value={val as string} onChange={(e) => (setter as (v: string) => void)(e.target.value)} className="w-full px-1.5 py-0.5 rounded bg-[var(--tv-bg)] border border-[var(--tv-border)] font-mono outline-none" />
@@ -146,7 +146,7 @@ export function BacktestLabPanel() {
             ))}
           </div>
           <button onClick={() => void handleRunBacktest()} disabled={running} className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded bg-[var(--tv-accent)] text-white font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer">
-            <Play className="w-3.5 h-3.5" /><span>{running ? "正在执行回测..." : `在 ${pane.symbol} (${pane.interval}) 运行回测`}</span>
+            <Play className="w-3.5 h-3.5" /><span>{running ? "Running backtest..." : `Run on ${pane.symbol} (${pane.interval})`}</span>
           </button>
         </div>
         <textarea value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} className="flex-1 p-2 bg-[var(--tv-bg)] text-[var(--tv-text)] font-mono text-[11px] leading-snug outline-none resize-none" />
@@ -155,18 +155,18 @@ export function BacktestLabPanel() {
       <div className={`${mobileSection === "report" ? "flex" : "hidden"} lg:flex flex-1 min-w-0 min-h-0 border border-[var(--tv-border)] rounded bg-[var(--tv-panel)] p-2.5 flex-col gap-2 overflow-y-auto`}>
         {errorMsg && <div className="p-2 rounded bg-[#ef5350]/15 text-[#ef5350]">{errorMsg}</div>}
         {!activeRun ? (
-          <div className="flex-1 flex items-center justify-center text-[var(--tv-text-muted)]">选择左侧 Pine 或 Python 策略并点击运行，回测绩效、净值曲线与买卖点信号将在此展示并同步到主图。</div>
+          <div className="flex-1 flex items-center justify-center text-[var(--tv-text-muted)]">Select a Pine or Python strategy on the left and click Run to view KPIs, equity curve, and chart trade markers.</div>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-semibold">{activeRun.symbol} · {activeRun.interval} 回测报告</div>
+              <div className="font-semibold">{activeRun.symbol} · {activeRun.interval} Backtest Report</div>
               <div className="flex items-center gap-1.5">
                 {scriptOverlay && (
                   <button onClick={toggleScriptOverlayVisible} className="flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] cursor-pointer text-[11px]">
-                    {scriptOverlay.visible ? <Eye className="w-3 h-3 text-[#26a69a]" /> : <EyeOff className="w-3 h-3" />}<span>主图买卖点</span>
+                    {scriptOverlay.visible ? <Eye className="w-3 h-3 text-[#26a69a]" /> : <EyeOff className="w-3 h-3" />}<span>Chart Markers</span>
                   </button>
                 )}
-                <button onClick={() => applyRunToChart(activeRun)} className="px-2 py-0.5 rounded bg-[#2962ff24] text-[var(--tv-accent)] text-[11px] cursor-pointer">回显信号到主图</button>
+                <button onClick={() => applyRunToChart(activeRun)} className="px-2 py-0.5 rounded bg-[#2962ff24] text-[var(--tv-accent)] text-[11px] cursor-pointer">Show Signals on Chart</button>
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 text-[11px]">
@@ -183,12 +183,12 @@ export function BacktestLabPanel() {
             <div className="flex-1 min-h-24 overflow-auto rounded border border-[var(--tv-border)]/70 bg-[var(--tv-bg)]">
               <table className="w-full min-w-[480px] text-[11px] font-mono">
                 <thead className="sticky top-0 bg-[var(--tv-panel)] text-[var(--tv-text-muted)]">
-                  <tr className="text-left"><th className="px-2 py-1">方向</th><th className="px-2 py-1">开仓时间</th><th className="px-2 py-1">开仓价</th><th className="px-2 py-1">平仓时间</th><th className="px-2 py-1">平仓价</th><th className="px-2 py-1 text-right">盈亏 / 收益率</th></tr>
+                  <tr className="text-left"><th className="px-2 py-1">Side</th><th className="px-2 py-1">Entry Time</th><th className="px-2 py-1">Entry Price</th><th className="px-2 py-1">Exit Time</th><th className="px-2 py-1">Exit Price</th><th className="px-2 py-1 text-right">P&L / Return</th></tr>
                 </thead>
                 <tbody>
                   {activeRun.trades.map((tr, idx) => (
                     <tr key={idx} className="border-t border-[var(--tv-border)]/40">
-                      <td className={`px-2 py-1 ${tr.side === "long" ? "text-[#26a69a]" : "text-[#ef5350]"}`}>{tr.side === "long" ? "做多" : "做空"}</td>
+                      <td className={`px-2 py-1 ${tr.side === "long" ? "text-[#26a69a]" : "text-[#ef5350]"}`}>{tr.side === "long" ? "Long" : "Short"}</td>
                       <td className="px-2 py-1">{formatUnixTime(tr.entry_time, timezone, true)}</td>
                       <td className="px-2 py-1">{formatPrice(tr.entry_price)}</td>
                       <td className="px-2 py-1">{formatUnixTime(tr.exit_time, timezone, true)}</td>
@@ -204,9 +204,9 @@ export function BacktestLabPanel() {
       </div>
 
       <div className={`${mobileSection === "history" ? "flex flex-1" : "hidden"} lg:flex lg:flex-none lg:w-48 shrink-0 border border-[var(--tv-border)] rounded bg-[var(--tv-panel)] flex-col overflow-hidden`}>
-        <div className="px-2.5 py-1.5 border-b border-[var(--tv-border)] font-semibold text-[11px]">历史记录</div>
+        <div className="px-2.5 py-1.5 border-b border-[var(--tv-border)] font-semibold text-[11px]">Run History</div>
         <div className="flex-1 overflow-y-auto p-1 space-y-1">
-          {!backtestRuns.length ? <div className="text-[11px] text-[var(--tv-text-muted)] p-2">暂无回测历史</div> : backtestRuns.map((r) => (
+          {!backtestRuns.length ? <div className="text-[11px] text-[var(--tv-text-muted)] p-2">No backtest history</div> : backtestRuns.map((r) => (
             <div key={r.id} onClick={() => { setLastBacktestRun(r); applyRunToChart(r, []); setMobileSection("report"); }} className={`group p-1.5 rounded cursor-pointer border ${activeRun?.id === r.id ? "border-[var(--tv-accent)] bg-[#2962ff18]" : "border-transparent hover:bg-[var(--tv-panel-hover)]"}`}>
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-[11px]">{r.symbol} · {r.interval}</span>
@@ -214,7 +214,7 @@ export function BacktestLabPanel() {
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono mt-0.5">
                 <span className={r.metrics.total_return_pct >= 0 ? "text-[#26a69a]" : "text-[#ef5350]"}>{r.metrics.total_return_pct >= 0 ? "+" : ""}{r.metrics.total_return_pct.toFixed(2)}%</span>
-                <span className="text-[var(--tv-text-muted)]">{r.metrics.total_trades} 笔</span>
+                <span className="text-[var(--tv-text-muted)]">{r.metrics.total_trades} trades</span>
               </div>
             </div>
           ))}

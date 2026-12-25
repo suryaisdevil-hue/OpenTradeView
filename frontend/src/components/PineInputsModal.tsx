@@ -8,9 +8,9 @@ import { extractPineInputs } from "../utils/pineRunner";
 import { ModalShell } from "./ui/Primitives";
 
 const COMMON_TF = [
-  { label: "跟随主图", value: "" }, { label: "1 分", value: "1" }, { label: "5 分", value: "5" },
-  { label: "15 分", value: "15" }, { label: "30 分", value: "30" }, { label: "1 小时 (60)", value: "60" },
-  { label: "4 小时 (240)", value: "240" }, { label: "日线 (D)", value: "D" }, { label: "周线 (W)", value: "W" },
+  { label: "Chart", value: "" }, { label: "1m", value: "1" }, { label: "5m", value: "5" },
+  { label: "15m", value: "15" }, { label: "30m", value: "30" }, { label: "1h (60)", value: "60" },
+  { label: "4h (240)", value: "240" }, { label: "Daily (D)", value: "D" }, { label: "Weekly (W)", value: "W" },
 ];
 
 export function PineInputsModal() {
@@ -23,7 +23,7 @@ export function PineInputsModal() {
 
   const targetMounted = mountedScripts.find((m) => m.id === editingInputsScriptId) ?? null;
   const targetSaved = scripts.find((s) => s.id === editingInputsScriptId) ?? null;
-  const scriptName = targetMounted?.name ?? targetSaved?.name ?? "Pine 脚本参数";
+  const scriptName = targetMounted?.name ?? targetSaved?.name ?? "Pine Script Inputs";
   const metas = useMemo<PineInputMeta[]>(() => targetMounted?.inputMetas.length ? targetMounted.inputMetas : targetSaved ? extractPineInputs(targetSaved.code) : [], [targetMounted, targetSaved]);
 
   const [draft, setDraft] = useState<Record<string, unknown>>({});
@@ -45,7 +45,7 @@ export function PineInputsModal() {
 
   const groups = new Map<string, PineInputMeta[]>();
   for (const m of metas) {
-    const g = m.group?.trim() || "基础参数";
+    const g = m.group?.trim() || "General";
     groups.set(g, [...(groups.get(g) ?? []), m]);
   }
 
@@ -64,7 +64,7 @@ export function PineInputsModal() {
       if (targetMounted) await updateScriptInputs(editingInputsScriptId, payload);
       else if (targetSaved) await saveScript(targetSaved.id, { inputs: payload });
       setEditingInputsScriptId(null);
-    } catch (e) { setErrMsg(e instanceof Error ? e.message : "应用参数失败"); }
+    } catch (e) { setErrMsg(e instanceof Error ? e.message : "Failed to apply inputs"); }
     finally { setSaving(false); }
   };
 
@@ -80,20 +80,20 @@ export function PineInputsModal() {
     <ModalShell
       onClose={() => setEditingInputsScriptId(null)}
       maxWidth="max-w-xl"
-      title={<><Settings className="w-4 h-4 text-[var(--tv-accent)] shrink-0" /><span className="truncate">{localizePineScriptTitle(scriptName)} — 参数设置</span></>}
+      title={<><Settings className="w-4 h-4 text-[var(--tv-accent)] shrink-0" /><span className="truncate">{localizePineScriptTitle(scriptName)} — Settings</span></>}
       footer={
         <div className="flex items-center justify-between gap-2 text-xs">
-          <button type="button" onClick={resetAll} className="flex items-center gap-1 px-2.5 py-1.5 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /><span>恢复默认</span></button>
+          <button type="button" onClick={resetAll} className="flex items-center gap-1 px-2.5 py-1.5 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /><span>Reset Defaults</span></button>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setEditingInputsScriptId(null)} className="px-3 py-1.5 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] cursor-pointer">取消</button>
-            <button type="button" disabled={saving || !metas.length} onClick={() => void handleApply()} className="px-3.5 py-1.5 rounded bg-[var(--tv-accent)] text-white font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer">{saving ? "重算中..." : "应用并重算"}</button>
+            <button type="button" onClick={() => setEditingInputsScriptId(null)} className="px-3 py-1.5 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] cursor-pointer">Cancel</button>
+            <button type="button" disabled={saving || !metas.length} onClick={() => void handleApply()} className="px-3.5 py-1.5 rounded bg-[var(--tv-accent)] text-white font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer">{saving ? "Recalculating..." : "Apply & Recalculate"}</button>
           </div>
         </div>
       }
     >
       <div className="p-4 space-y-4 text-xs">
         {errMsg && <div className="p-2.5 rounded bg-[#ef5350]/15 text-[#ef5350] text-[11px]">{errMsg}</div>}
-        {!metas.length ? <div className="py-8 text-center text-[var(--tv-text-muted)]">当前脚本未定义可配置的 `input.*` 参数。</div> : (
+        {!metas.length ? <div className="py-8 text-center text-[var(--tv-text-muted)]">This script defines no configurable `input.*` parameters.</div> : (
           Array.from(groups.entries()).map(([gName, items]) => (
             <div key={gName} className="space-y-2">
               <div className="text-[11px] font-semibold tracking-wide text-[var(--tv-accent)] border-b border-[var(--tv-border)]/60 pb-1">{localizePineGroup(gName)}</div>
@@ -111,7 +111,7 @@ export function PineInputsModal() {
                         {m.type === "bool" ? (
                           <label className="inline-flex items-center gap-2 cursor-pointer">
                             <input type="checkbox" checked={Boolean(val)} onChange={(e) => setVal(key, e.target.checked)} className="w-4 h-4 accent-[var(--tv-accent)]" />
-                            <span className="text-[11px] text-[var(--tv-text-muted)]">{Boolean(val) ? "开启" : "关闭"}</span>
+                            <span className="text-[11px] text-[var(--tv-text-muted)]">{Boolean(val) ? "On" : "Off"}</span>
                           </label>
                         ) : m.options?.length ? (
                           <select value={String(val ?? "")} onChange={(e) => setVal(key, e.target.value)} className={cls}>

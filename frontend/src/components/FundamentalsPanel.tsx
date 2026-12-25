@@ -8,9 +8,9 @@ import { formatPrice, formatUnixTime } from "../utils/time";
 type StatementTab = "income" | "balance" | "cashflow";
 
 const STATEMENT_LABELS: Record<StatementTab, { title: string; pk: string; pl: string; sk: string; sl: string; fields: Array<[string, string]> }> = {
-  income: { title: "利润表", pk: "revenue", pl: "营业收入", sk: "net_income", sl: "净利润", fields: [["revenue", "营业收入"], ["gross_profit", "毛利润"], ["operating_income", "营业利润"], ["net_income", "净利润"], ["eps", "稀释 EPS"]] },
-  balance: { title: "资产负债表", pk: "total_assets", pl: "总资产", sk: "total_liabilities", sl: "总负债", fields: [["total_assets", "总资产"], ["total_liabilities", "总负债"], ["equity", "股东权益"], ["cash", "现金等价物"], ["total_debt", "总债务"]] },
-  cashflow: { title: "现金流量表", pk: "operating_cf", pl: "经营现金流", sk: "free_cf", sl: "自由现金流", fields: [["operating_cf", "经营现金流"], ["investing_cf", "投资现金流"], ["financing_cf", "筹资现金流"], ["free_cf", "自由现金流"]] },
+  income: { title: "Income", pk: "revenue", pl: "Revenue", sk: "net_income", sl: "Net Income", fields: [["revenue", "Revenue"], ["gross_profit", "Gross Profit"], ["operating_income", "Operating Income"], ["net_income", "Net Income"], ["eps", "Diluted EPS"]] },
+  balance: { title: "Balance Sheet", pk: "total_assets", pl: "Total Assets", sk: "total_liabilities", sl: "Total Liabilities", fields: [["total_assets", "Total Assets"], ["total_liabilities", "Total Liabilities"], ["equity", "Shareholders' Equity"], ["cash", "Cash & Equiv."], ["total_debt", "Total Debt"]] },
+  cashflow: { title: "Cash Flow", pk: "operating_cf", pl: "Operating CF", sk: "free_cf", sl: "Free CF", fields: [["operating_cf", "Operating CF"], ["investing_cf", "Investing CF"], ["financing_cf", "Financing CF"], ["free_cf", "Free Cash Flow"]] },
 };
 
 function fmtBig(v: number | null | undefined): string {
@@ -71,14 +71,14 @@ export function FundamentalsPanel() {
   return (
     <div className="flex-1 overflow-y-auto p-2.5 space-y-3 text-xs">
       <div className="flex items-center justify-between">
-        <span className="font-semibold text-[var(--tv-text)]">{symbol} 财务与事件</span>
+        <span className="font-semibold text-[var(--tv-text)]">{symbol} Financials & Events</span>
         <div className="flex items-center gap-1">
           <div className="flex items-center bg-[var(--tv-bg)] rounded border border-[var(--tv-border)] p-0.5">
-            {([["annual", "年报"], ["quarterly", "季报"]] as const).map(([p, lbl]) => (
+            {([["annual", "Annual"], ["quarterly", "Quarterly"]] as const).map(([p, lbl]) => (
               <button key={p} onClick={() => setFundamentalsPeriod(p)} className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${fundamentalsPeriod === p ? "bg-[var(--tv-accent)] text-white" : "text-[var(--tv-text-muted)]"}`}>{lbl}</button>
             ))}
           </div>
-          <button onClick={() => void loadFundamentals(symbol, fundamentalsPeriod)} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="刷新财务数据">
+          <button onClick={() => void loadFundamentals(symbol, fundamentalsPeriod)} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="Refresh financial data">
             <RefreshCw className={`w-3 h-3 ${fundamentalsLoading ? "animate-spin text-[var(--tv-accent)]" : ""}`} />
           </button>
         </div>
@@ -86,9 +86,9 @@ export function FundamentalsPanel() {
 
       <div className="rounded border border-[var(--tv-border)] bg-[var(--tv-bg)]/50 p-2 grid grid-cols-2 gap-1.5 text-[11px]">
         {[
-          ["静态 PE", summary?.pe_ratio ? summary.pe_ratio.toFixed(2) : "--"],
-          ["远期 PE", summary?.forward_pe ? summary.forward_pe.toFixed(2) : "--"],
-          ["股息率", summary?.dividend_yield ? `${(summary.dividend_yield * 100).toFixed(2)}%` : "--"],
+          ["Trailing P/E", summary?.pe_ratio ? summary.pe_ratio.toFixed(2) : "--"],
+          ["Forward P/E", summary?.forward_pe ? summary.forward_pe.toFixed(2) : "--"],
+          ["Div Yield", summary?.dividend_yield ? `${(summary.dividend_yield * 100).toFixed(2)}%` : "--"],
           ["Beta", summary?.beta ? summary.beta.toFixed(2) : "--"],
         ].map(([k, v]) => (
           <div key={k} className="flex justify-between"><span className="text-[var(--tv-text-muted)]">{k}</span><span className="font-mono">{v}</span></div>
@@ -104,9 +104,9 @@ export function FundamentalsPanel() {
           ))}
         </div>
         {fundamentalsLoading && !fundamentals ? (
-          <div className="py-4 text-center text-[11px] text-[var(--tv-text-muted)]">正在加载财务三表...</div>
+          <div className="py-4 text-center text-[11px] text-[var(--tv-text-muted)]">Loading financial statements...</div>
         ) : !activePeriods.length ? (
-          <div className="py-3 text-center text-[11px] text-[var(--tv-text-muted)]">该标的暂无公开{meta.title}数据</div>
+          <div className="py-3 text-center text-[11px] text-[var(--tv-text-muted)]">No public {meta.title} data available for this symbol</div>
         ) : (
           <>
             <StatementSvgChart periods={activePeriods} pk={meta.pk} sk={meta.sk} pl={meta.pl} sl={meta.sl} />
@@ -114,7 +114,7 @@ export function FundamentalsPanel() {
               <table className="w-full text-[10px] font-mono">
                 <thead>
                   <tr className="text-[var(--tv-text-muted)] border-b border-[var(--tv-border)]">
-                    <th className="text-left py-1 font-sans">科目</th>
+                    <th className="text-left py-1 font-sans">Line Item</th>
                     {activePeriods.slice(-3).map((p) => <th key={p.period} className="text-right py-1">{p.period.slice(2, 7)}</th>)}
                   </tr>
                 </thead>
@@ -139,7 +139,7 @@ export function FundamentalsPanel() {
       {ratings && (ratingTotal > 0 || ratings.target_mean !== null) && (
         <div className="rounded border border-[var(--tv-border)] bg-[var(--tv-bg)]/40 p-2 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[11px]">分析师评级</span>
+            <span className="font-semibold text-[11px]">Analyst Ratings</span>
             {ratings.recommendation && <span className="px-1.5 py-0.5 rounded bg-[var(--tv-accent)]/20 text-[var(--tv-accent)] text-[10px] uppercase">{ratings.recommendation.replace("_", " ")}</span>}
           </div>
           {ratingTotal > 0 && (
@@ -150,15 +150,15 @@ export function FundamentalsPanel() {
                 )}
               </div>
               <div className="flex justify-between text-[10px] text-[var(--tv-text-muted)] font-mono">
-                <span>强买 {ratings.strong_buy}</span><span>买 {ratings.buy}</span><span>持 {ratings.hold}</span><span>卖 {ratings.sell + ratings.strong_sell}</span>
+                <span>Strong Buy {ratings.strong_buy}</span><span>Buy {ratings.buy}</span><span>Hold {ratings.hold}</span><span>Sell {ratings.sell + ratings.strong_sell}</span>
               </div>
             </>
           )}
           {ratings.target_mean !== null && (
             <div className="grid grid-cols-3 gap-1 pt-1 border-t border-[var(--tv-border)]/40 text-[10px]">
-              <div><div className="text-[var(--tv-text-muted)]">低目标</div><div className="font-mono">{formatPrice(ratings.target_low)}</div></div>
-              <div className="text-center"><div className="text-[var(--tv-text-muted)]">均价目标</div><div className="font-mono text-[var(--tv-accent)] font-semibold">{formatPrice(ratings.target_mean)}</div></div>
-              <div className="text-right"><div className="text-[var(--tv-text-muted)]">高目标</div><div className="font-mono">{formatPrice(ratings.target_high)}</div></div>
+              <div><div className="text-[var(--tv-text-muted)]">Low Target</div><div className="font-mono">{formatPrice(ratings.target_low)}</div></div>
+              <div className="text-center"><div className="text-[var(--tv-text-muted)]">Avg Target</div><div className="font-mono text-[var(--tv-accent)] font-semibold">{formatPrice(ratings.target_mean)}</div></div>
+              <div className="text-right"><div className="text-[var(--tv-text-muted)]">High Target</div><div className="font-mono">{formatPrice(ratings.target_high)}</div></div>
             </div>
           )}
         </div>
@@ -166,7 +166,7 @@ export function FundamentalsPanel() {
 
       {events.length > 0 && (
         <div className="rounded border border-[var(--tv-border)] bg-[var(--tv-bg)]/40 p-2 space-y-1.5">
-          <div className="font-semibold text-[11px]">近期公司事件 (E/D/S)</div>
+          <div className="font-semibold text-[11px]">Recent Corporate Events (E/D/S)</div>
           <div className="space-y-1 max-h-36 overflow-y-auto">
             {events.slice(-8).reverse().map((ev, idx) => (
               <div key={`${ev.ts}-${ev.event_type}-${idx}`} className="flex items-start justify-between gap-2 text-[10px]">
@@ -182,9 +182,9 @@ export function FundamentalsPanel() {
       )}
 
       <div className="rounded border border-[var(--tv-border)] bg-[var(--tv-bg)]/40 p-2 space-y-1.5">
-        <div className="font-semibold text-[11px]">相关资讯</div>
+        <div className="font-semibold text-[11px]">Related News</div>
         {!fundamentals || !fundamentals.news.length ? (
-          <div className="text-[11px] text-[var(--tv-text-muted)] py-2">暂无近期相关新闻</div>
+          <div className="text-[11px] text-[var(--tv-text-muted)] py-2">No recent related news</div>
         ) : (
           <div className="space-y-2">
             {fundamentals.news.slice(0, 8).map((n, idx) => (

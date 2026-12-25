@@ -1,4 +1,4 @@
-"""SQLite 本地 K 线持久化缓存、O(1) 元数据表、热页缓存与保留期清理服务。"""
+"""Local SQLite OHLCV bar cache, O(1) sync metadata, hot page cache, and retention pruning service."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _is_us_rth_filterable(symbol: str, interval: str) -> bool:
 
 
 class BarStoreService:
-    """负责本地 SQLite K 线读写、单标的并发锁防重、历史分页与热页缓存。"""
+    """Manages SQLite bar reads/writes, per-symbol concurrency locks, pagination, and hot page cache."""
 
     def __init__(self, provider: MarketDataProvider, db_path: str | None = None) -> None:
         self.provider = provider
@@ -98,7 +98,7 @@ class BarStoreService:
         return len(rows)
 
     def save_live_bars_batch(self, entries: list[tuple[str, str, BarModel]]) -> int:
-        """批量增量持久化实时合成 K 线，保留既有 open 与区间极值且不覆写 bar_sync_meta。"""
+        """Batch-upsert live-synthesized bars, preserving open and range extremes without overwriting bar_sync_meta."""
         return self._upsert_bars_batch(
             entries,
             on_conflict_sql=(
@@ -109,7 +109,7 @@ class BarStoreService:
         )
 
     def save_overnight_bars_batch(self, entries: list[tuple[str, str, BarModel]]) -> int:
-        """批量写入夜盘回补 K 线；已存在实时柱保留原 open/close 并补齐高低极值与成交量。"""
+        """Batch-upsert overnight backfill bars, keeping existing live open/close while expanding high/low/volume."""
         return self._upsert_bars_batch(
             entries,
             on_conflict_sql=(
@@ -212,7 +212,7 @@ class BarStoreService:
         session_mode: Literal["eth", "rth"] = "eth",
         max_bars: int = 12000,
     ) -> list[BarModel]:
-        """按起止时间从本地 SQLite 缓存升序读取 K 线区间。"""
+        """Read cached bars in ascending order for a Unix timestamp range."""
         sym = symbol.strip().upper()
         clauses = ["symbol = ?", "interval = ?", "ts >= ?", "ts <= ?"]
         params: list[object] = [sym, interval, int(start_ts), int(end_ts)]
@@ -239,7 +239,7 @@ class BarStoreService:
         session_mode: Literal["eth", "rth"] = "eth",
         max_pages: int = 35,
     ) -> list[BarModel]:
-        """优先复用本地 SQLite 缓存读取指定时间段及前置预热 K 线，缺口时向数据源分页补拉。"""
+        """Read range and warmup bars from SQLite cache first, backfilling gaps from the upstream provider."""
         sym = symbol.strip().upper()
         step_sec = max(60, interval_to_seconds(interval))
         warmup_start_ts = max(0, int(start_ts) - max(0, int(warmup_bars)) * step_sec)
@@ -293,7 +293,7 @@ class BarStoreService:
         end_ts: int | None = None,
         session_mode: Literal["eth", "rth"] = "eth",
     ) -> dict[str, np.ndarray]:
-        """直接从 SQLite 批量读取 K 线并转为 NumPy 数组，用于百万级快速向量化回测。"""
+        """Read bars directly from SQLite into NumPy arrays for high-speed vectorized backtesting."""
         sym = symbol.strip().upper()
         clauses = ["symbol = ?", "interval = ?"]
         params: list[object] = [sym, interval]
@@ -330,7 +330,7 @@ class BarStoreService:
         }
 
     def get_range_coverage(self, symbol: str, interval: str) -> tuple[int | None, int | None, int]:
-        """查询指定品种与周期在本地 SQLite 中的最早时间、最晚时间与总根数。"""
+        """Return earliest timestamp, latest timestamp, and total cached bar count for a symbol/interval."""
         sym = symbol.strip().upper()
         with get_db(self.db_path) as conn:
             row = conn.execute(
@@ -342,7 +342,7 @@ class BarStoreService:
         return int(row["min_ts"]), int(row["max_ts"]), int(row["cnt"])
 
     def save_funding_rates(self, symbol: str, rates: list[tuple[int, float]]) -> int:
-        """批量保存永续合约 8 小时历史资金费率到本地 SQLite。"""
+        """Batch-save perpetual swap 8-hour historical funding rates to SQLite."""
         if not rates:
             return 0
         sym = symbol.strip().upper()
@@ -360,7 +360,7 @@ class BarStoreService:
         start_ts: int | None = None,
         end_ts: int | None = None,
     ) -> dict[int, float]:
-        """读取指定品种的本地历史资金费率字典 {ts_sec: rate}。"""
+        """Read cached historical funding rates as {ts_sec: rate}."""
         sym = symbol.strip().upper()
         clauses = ["symbol = ?"]
         params: list[object] = [sym]

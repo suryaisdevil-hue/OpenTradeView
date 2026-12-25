@@ -10,10 +10,10 @@ import { PaperTradingPanel } from "./PaperTradingPanel";
 import { PineEditorPanel } from "./PineEditorPanel";
 
 const TABS = [
-  { id: "pine" as const, icon: Code2, label: "Pine 脚本编辑器" },
-  { id: "backtest" as const, icon: FlaskConical, label: "策略回测实验室" },
-  { id: "alerts" as const, icon: Bell, label: "24/7 告警与飞书推送" },
-  { id: "paper" as const, icon: TrendingUp, label: "实时模拟交易" },
+  { id: "pine" as const, icon: Code2, label: "Pine Editor" },
+  { id: "backtest" as const, icon: FlaskConical, label: "Strategy Tester" },
+  { id: "alerts" as const, icon: Bell, label: "24/7 Alerts & Webhook" },
+  { id: "paper" as const, icon: TrendingUp, label: "Paper Trading" },
 ];
 
 export function BottomStatusBar() {
@@ -31,7 +31,7 @@ export function BottomStatusBar() {
 
   useEffect(() => {
     if (tabHidden) return;
-    const upd = () => setClock(new Intl.DateTimeFormat("zh-CN", { timeZone: timezone === "local" ? undefined : timezone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()));
+    const upd = () => setClock(new Intl.DateTimeFormat("en-US", { timeZone: timezone === "local" ? undefined : timezone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, hourCycle: "h23" }).format(new Date()));
     upd();
     const t = window.setInterval(upd, 1000);
     return () => window.clearInterval(t);
@@ -55,8 +55,8 @@ export function BottomStatusBar() {
           <div className="flex items-center justify-between shrink-0">
             <span className="text-xs font-semibold text-[var(--tv-text)]">{TABS.find((t) => t.id === bottomTab)?.label}</span>
             <div className="flex items-center gap-2">
-              <button onClick={() => setExpanded(!expanded)} className="text-xs text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] flex items-center gap-1 cursor-pointer" title={expanded ? "恢复标准高度" : "放大工作区"}>{expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}</button>
-              <button onClick={() => setBottomDrawer(false)} className="text-xs text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] flex items-center gap-1 cursor-pointer">收起 <ChevronDown className="w-3.5 h-3.5" /></button>
+              <button onClick={() => setExpanded(!expanded)} className="text-xs text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] flex items-center gap-1 cursor-pointer" title={expanded ? "Restore height" : "Maximize panel"}>{expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}</button>
+              <button onClick={() => setBottomDrawer(false)} className="text-xs text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] flex items-center gap-1 cursor-pointer">Collapse <ChevronDown className="w-3.5 h-3.5" /></button>
             </div>
           </div>
           {bottomTab === "pine" && <PineEditorPanel />}
@@ -76,26 +76,26 @@ export function BottomStatusBar() {
               </button>
             );
           })}
-          <button onClick={() => setBottomDrawer(!bottomDrawerOpen)} className="p-0.5 hover:text-[var(--tv-text)] cursor-pointer" title="展开/收起底部面板">
+          <button onClick={() => setBottomDrawer(!bottomDrawerOpen)} className="p-0.5 hover:text-[var(--tv-text)] cursor-pointer" title="Toggle bottom panel">
             {bottomDrawerOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
           </button>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="hidden md:flex items-center gap-2">
-            {[["bg-[#6366f1]/45", "夜盘 20-04"], ["bg-[#f59e0b]/40", "盘前 04-09:30"], ["bg-[#8b5cf6]/40", "盘后 16-20"]].map(([c, l]) => (
+            {[["bg-[#6366f1]/45", "Overnight 20-04"], ["bg-[#f59e0b]/40", "Pre 04-09:30"], ["bg-[#8b5cf6]/40", "Post 16-20"]].map(([c, l]) => (
               <span key={l} className="inline-flex items-center gap-1"><span className={`w-2 h-2 rounded-xs ${c}`} /> {l}</span>
             ))}
           </div>
-          <span className="inline-flex items-center gap-1.5" data-testid="stream-status-badge" title={isLive ? "已接入 Yahoo Finance WebSocket 实时行情流" : isPoll ? "Yahoo 实时流不可用，当前自动使用并发轮询兜底" : "正在连接实时行情流"}>
+          <span className="inline-flex items-center gap-1.5" data-testid="stream-status-badge" title={isLive ? "Connected to Yahoo Finance WebSocket live feed" : isPoll ? "Yahoo live stream unavailable; using concurrent polling fallback" : "Connecting to live market stream"}>
             <span className={`w-2 h-2 rounded-full ${isLive ? "bg-emerald-400" : isPoll ? "bg-amber-400" : "bg-orange-400 animate-pulse"}`} />
-            <span>{isLive ? "Yahoo 实时流" : isPoll ? "轮询兜底" : "重连中"}</span>
+            <span>{isLive ? "Yahoo Live" : isPoll ? "Polling" : "Reconnecting"}</span>
           </span>
-          <span className="inline-flex items-center gap-1" title="SQLite 本地归档统计">
+          <span className="inline-flex items-center gap-1" title="SQLite local archive statistics">
             <Database className="w-3 h-3 text-[var(--tv-accent)]" />
-            {cacheStats ? `${cacheStats.symbols_cached}标的 / ${cacheStats.total_bars}根` : "缓存就绪"}{pane.cacheHit ? " (本地命中)" : " (已同步)"}
+            {cacheStats ? `${cacheStats.symbols_cached} symbols / ${cacheStats.total_bars} bars` : "Cache ready"}{pane.cacheHit ? " (local hit)" : " (synced)"}
           </span>
-          <span className="font-mono text-[var(--tv-text)]">{clock} ({timezone === "America/New_York" ? "ET" : timezone === "Asia/Shanghai" ? "UTC+8" : "本地"})</span>
+          <span className="font-mono text-[var(--tv-text)]">{clock} ({timezone === "America/New_York" ? "ET" : timezone === "Asia/Shanghai" ? "UTC+8" : "Local"})</span>
         </div>
       </footer>
     </div>

@@ -1,4 +1,4 @@
-"""欧易 7×24 全自动量化调度引擎（加密仓 + 动态杠杆 + 分级风控熔断 + 飞书战报）。"""
+"""OKX 24/7 automated quant scheduling engine (dynamic leverage, tiered risk circuit-breakers, Feishu/Telegram alerts)."""
 
 from __future__ import annotations
 
@@ -61,7 +61,8 @@ logger = logging.getLogger("openview.quant")
 _GLOBAL_CONFIG_KEY = "quant_global_config"
 _TRIAL_COUNTS_META_KEY = "quant_trial_counts"
 _DAILY_REPORT_META_KEY = "quant_daily_report_last_date"
-_LIVE_UNLOCK_PHRASE = "确认实盘"
+_LIVE_UNLOCK_PHRASE = "CONFIRM LIVE"
+_LIVE_UNLOCK_PHRASES = frozenset({_LIVE_UNLOCK_PHRASE, "确认实盘"})
 _US_STOCK_SET = set(US_STOCK_BASES)
 
 
@@ -102,16 +103,16 @@ def _build_quant_telegram_message(
 ) -> str:
     ts = now_ts or int(time.time())
     ts_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    env_label = "模拟盘" if env == "simulated" else "实盘真金"
+    env_label = "Simulated" if env == "simulated" else "Live"
     icon = _TELEGRAM_TEMPLATE_EMOJI.get(template, "🔵")
     return "\n".join(
         [
             f"{icon} <b>{html.escape(title)}</b>",
-            f"<b>环境：</b>{html.escape(env_label)}",
-            f"<b>机器人：</b>{html.escape(bot_name)}",
-            f"<b>标的：</b><code>{html.escape(symbol)}</code>",
-            f"<b>时间：</b>{html.escape(ts_str)}",
-            f"<b>详情：</b>\n{html.escape(detail)}",
+            f"<b>Environment:</b> {html.escape(env_label)}",
+            f"<b>Bot:</b> {html.escape(bot_name)}",
+            f"<b>Symbol:</b> <code>{html.escape(symbol)}</code>",
+            f"<b>Time:</b> {html.escape(ts_str)}",
+            f"<b>Details:</b>\n{html.escape(detail)}",
         ]
     )
 
@@ -128,12 +129,12 @@ def _build_quant_feishu_card(
 ) -> dict[str, Any]:
     ts = now_ts or int(time.time())
     ts_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    env_label = "模拟盘" if env == "simulated" else "实盘真金"
+    env_label = "Simulated" if env == "simulated" else "Live"
     fields = [
-        {"is_short": True, "text": {"tag": "lark_md", "content": f"**环境**：{env_label}"}},
-        {"is_short": True, "text": {"tag": "lark_md", "content": f"**机器人**：{bot_name}"}},
-        {"is_short": True, "text": {"tag": "lark_md", "content": f"**标的**：{symbol}"}},
-        {"is_short": True, "text": {"tag": "lark_md", "content": f"**时间**：{ts_str}"}},
+        {"is_short": True, "text": {"tag": "lark_md", "content": f"**Environment**: {env_label}"}},
+        {"is_short": True, "text": {"tag": "lark_md", "content": f"**Bot**: {bot_name}"}},
+        {"is_short": True, "text": {"tag": "lark_md", "content": f"**Symbol**: {symbol}"}},
+        {"is_short": True, "text": {"tag": "lark_md", "content": f"**Time**: {ts_str}"}},
     ]
     return {
         "msg_type": "interactive",
@@ -141,14 +142,14 @@ def _build_quant_feishu_card(
             "header": {"title": {"tag": "plain_text", "content": title}, "template": template},
             "elements": [
                 {"tag": "div", "fields": fields},
-                {"tag": "div", "text": {"tag": "lark_md", "content": f"**详情**：{detail}"}},
+                {"tag": "div", "text": {"tag": "lark_md", "content": f"**Details**: {detail}"}},
             ],
         },
     }
 
 
 class QuantEngine(PeriodicTask):
-    """管理密钥仓、机器人生命周期、7×24 巡检下单与风控保护的量化核心服务。"""
+    """Core quant service managing credential vault, bot lifecycle, 24/7 polling/execution, and risk guards."""
 
     task_name = "openview-quant-engine"
 
@@ -181,7 +182,7 @@ class QuantEngine(PeriodicTask):
         await super().stop()
 
     # ------------------------------------------------------------------
-    # 全局配置与密钥加密仓
+    # Global config & encrypted credential vault
     # ------------------------------------------------------------------
 
     def _read_raw_global_config(self) -> dict[str, Any]:
@@ -254,24 +255,24 @@ class QuantEngine(PeriodicTask):
             now_ts = int(time.time())
             with get_db(self.db_path, write=True) as conn:
                 conn.execute(
-                    "UPDATE quant_bots SET status = 'paused', halt_reason = '已锁定实盘安全锁，自动暂停', updated_at = ? "
+                    "UPDATE quant_bots SET status = 'paused', halt_reason = 'Live safety lock engaged; auto-paused', updated_at = ? "
                     "WHERE env = 'live' AND status = 'running'",
                     (now_ts,),
                 )
         else:
             if patch.active_env == "live" and not raw.get("live_unlocked", False):
-                if (patch.unlock_confirm_phrase or "").strip() != _LIVE_UNLOCK_PHRASE:
-                    raise ValueError(f"切换到实盘交易模式必须输入确认口令「{_LIVE_UNLOCK_PHRASE}」")
+                if (patch.unlock_confirm_phrase or "").strip().upper() not in {p.upper() for p in _LIVE_UNLOCK_PHRASES}:
+                    raise ValueError(f"Switching to live trading requires confirmation phrase '{_LIVE_UNLOCK_PHRASE}'")
                 creds = self.get_credentials_status().get("live")
                 if not creds or not creds.has_credentials:
-                    raise ValueError("尚未配置实盘 API 密钥，无法解锁实盘模式")
+                    raise ValueError("Live API credentials are not configured; cannot unlock live mode")
                 raw["live_unlocked"] = True
             if patch.active_env is not None:
                 raw["active_env"] = patch.active_env
-            elif (patch.unlock_confirm_phrase or "").strip() == _LIVE_UNLOCK_PHRASE:
+            elif (patch.unlock_confirm_phrase or "").strip().upper() in {p.upper() for p in _LIVE_UNLOCK_PHRASES}:
                 creds = self.get_credentials_status().get("live")
                 if not creds or not creds.has_credentials:
-                    raise ValueError("尚未配置实盘 API 密钥，无法解锁实盘模式")
+                    raise ValueError("Live API credentials are not configured; cannot unlock live mode")
                 raw["live_unlocked"] = True
 
         if patch.feishu_enabled is not None:
@@ -291,7 +292,7 @@ class QuantEngine(PeriodicTask):
                 try:
                     validate_safe_url(clean_base, require_https=True)
                 except Exception as exc:
-                    raise ValueError(f"电报 API 地址不合法: {getattr(exc, 'detail', str(exc))}") from exc
+                    raise ValueError(f"Invalid Telegram API base URL: {getattr(exc, 'detail', str(exc))}") from exc
             raw["telegram_api_base"] = clean_base
         if patch.telegram_bot_token is not None:
             clean_token = clean_telegram_bot_token(patch.telegram_bot_token)
@@ -313,15 +314,15 @@ class QuantEngine(PeriodicTask):
     async def send_feishu_test(self) -> tuple[bool, str]:
         enabled, url, secret = self._resolve_feishu_channel()
         if not enabled:
-            return False, "飞书通知开关当前处于关闭状态"
+            return False, "Feishu notifications are currently disabled"
         if not url:
-            return False, "请先填写飞书自定义机器人 Webhook 地址"
+            return False, "Please enter a Feishu bot webhook URL first"
         card = _build_quant_feishu_card(
-            "OpenView 欧易量化：测试卡片发送成功",
+            "OpenView OKX Quant: Test Card Sent",
             env=self.get_global_config().active_env,
-            bot_name="系统自检",
+            bot_name="System Check",
             symbol="NVDA-USDT-SWAP",
-            detail="飞书签名推送通道连接正常，后续开平仓、止损与风控熔断将实时推送到此群。",
+            detail="Feishu signed webhook channel is healthy. Order fills, stops, and risk alerts will stream here.",
             template="green",
         )
         return await send_feishu_notification(url, secret, card)
@@ -329,15 +330,15 @@ class QuantEngine(PeriodicTask):
     async def send_telegram_test(self) -> tuple[bool, str]:
         _enabled, token, chat_id, api_base = self._resolve_telegram_channel()
         if not token:
-            return False, "请先填写电报 Bot Token"
+            return False, "Please enter a Telegram Bot Token first"
         if not chat_id:
-            return False, "请先填写电报 Chat ID"
+            return False, "Please enter a Telegram Chat ID first"
         msg = _build_quant_telegram_message(
-            "OpenView 欧易量化：测试消息发送成功",
+            "OpenView OKX Quant: Test Message Sent",
             env=self.get_global_config().active_env,
-            bot_name="系统自检",
+            bot_name="System Check",
             symbol="NVDA-USDT-SWAP",
-            detail="电报机器人推送通道连接正常，后续开平仓、止损与风控熔断将实时推送到此对话。",
+            detail="Telegram bot channel is healthy. Order fills, stops, and risk alerts will stream here.",
             template="green",
         )
         return await send_telegram_notification(token, chat_id, msg, api_base=api_base)
@@ -393,7 +394,7 @@ class QuantEngine(PeriodicTask):
         with get_db(self.db_path, write=True) as conn:
             conn.execute("DELETE FROM quant_credentials WHERE env = ?", (env,))
             conn.execute(
-                "UPDATE quant_bots SET status = 'paused', halt_reason = 'API 密钥已移除', updated_at = ? WHERE env = ? AND status = 'running'",
+                "UPDATE quant_bots SET status = 'paused', halt_reason = 'API credentials removed', updated_at = ? WHERE env = ? AND status = 'running'",
                 (now_ts, env),
             )
         if env == "live":
@@ -422,7 +423,7 @@ class QuantEngine(PeriodicTask):
     async def verify_credentials(self, env: QuantEnv) -> QuantCredentialStatusModel:
         creds = self._load_decrypted_credentials(env)
         if creds is None:
-            raise ValueError(f"尚未保存{'模拟盘' if env == 'simulated' else '实盘'} API 密钥")
+            raise ValueError(f"No {env} API credentials saved")
         bal = await self.trader.test_connection_and_balance(creds)
         now_ts = int(time.time())
         with get_db(self.db_path, write=True) as conn:
@@ -433,7 +434,7 @@ class QuantEngine(PeriodicTask):
         return self.get_credentials_status()[env]
 
     # ------------------------------------------------------------------
-    # 机器人 CRUD、启停、平仓与看板聚合
+    # Bot CRUD, lifecycle, close-all, and dashboard aggregation
     # ------------------------------------------------------------------
 
     def _row_to_bot(self, row: Any, equity_curve: list[QuantEquityPointModel] | None = None) -> QuantBotModel:
@@ -520,7 +521,7 @@ class QuantEngine(PeriodicTask):
                 seen.add(s)
                 out.append(s)
         if not out:
-            raise ValueError("请至少选择一个有效交易标的")
+            raise ValueError("Please select at least one valid trading symbol")
         return out
 
     def get_dashboard(self) -> QuantDashboardSnapshotModel:
@@ -553,12 +554,12 @@ class QuantEngine(PeriodicTask):
     def _validate_start_preconditions(self, bot: QuantBotModel) -> None:
         creds_status = self.get_credentials_status().get(bot.env)
         if not creds_status or not creds_status.has_credentials or not creds_status.verified:
-            env_cn = "模拟盘" if bot.env == "simulated" else "实盘"
-            raise ValueError(f"请先在「密钥与通知设置」中配置并验证连通欧易{env_cn} API 密钥")
+            env_label = "simulated" if bot.env == "simulated" else "live"
+            raise ValueError(f"Please configure and verify your OKX {env_label} API credentials in Settings first")
 
         cfg = self.get_global_config()
         if bot.env == "live" and not cfg.live_unlocked:
-            raise ValueError("实盘模式当前处于安全锁定状态，请先输入「确认实盘」解锁后再启动实盘机器人")
+            raise ValueError(f"Live mode is safety-locked. Enter '{_LIVE_UNLOCK_PHRASE}' to unlock before starting live bots.")
 
         with get_db(self.db_path) as conn:
             others = [
@@ -573,13 +574,13 @@ class QuantEngine(PeriodicTask):
         for other in others:
             overlap = sym_set & set(other.symbols)
             if overlap:
-                raise ValueError(f"标的 {', '.join(sorted(overlap))} 正在被同环境机器人「{other.name}」使用，请暂停冲突机器人或修改标的避免仓位打架")
+                raise ValueError(f"Symbol(s) {', '.join(sorted(overlap))} already in use by running bot '{other.name}' in the same environment. Pause it or change symbols.")
 
         if bot.env == "live" and creds_status.last_balance_usdt is not None:
             total_budget = bot.budget_usdt + sum(o.budget_usdt for o in others)
             if total_budget > creds_status.last_balance_usdt + 0.05:
                 raise ValueError(
-                    f"实盘运行中机器人分配预算总和 ({total_budget:.2f} USDT) 超过账户可用余额 ({creds_status.last_balance_usdt:.2f} USDT)"
+                    f"Total live bot budget ({total_budget:.2f} USDT) exceeds available account balance ({creds_status.last_balance_usdt:.2f} USDT)"
                 )
 
     def create_bot(self, req: QuantBotCreateRequest) -> QuantBotModel:
@@ -599,7 +600,7 @@ class QuantEngine(PeriodicTask):
             "positions": {},
             "grid_lots": {},
             "last_equity_point_ts": now_ts,
-            "last_note": "机器人已就绪，等待启动或行情触发",
+            "last_note": "Bot ready; waiting to start or receive signals",
         }
         with get_db(self.db_path, write=True) as conn:
             conn.execute(
@@ -662,7 +663,7 @@ class QuantEngine(PeriodicTask):
     def update_bot(self, bot_id: str, patch: QuantBotUpdateRequest) -> QuantBotModel:
         bot = self.get_bot(bot_id)
         if bot.status == "running":
-            raise ValueError("请先暂停机器人再修改核心参数")
+            raise ValueError("Pause the bot before modifying core parameters")
         now_ts = int(time.time())
         symbols = self._normalize_symbols(patch.symbols, bot.instrument_mode) if patch.symbols is not None else bot.symbols
         new_budget = float(patch.budget_usdt) if patch.budget_usdt is not None else bot.budget_usdt
@@ -706,7 +707,7 @@ class QuantEngine(PeriodicTask):
     def delete_bot(self, bot_id: str) -> None:
         bot = self.get_bot(bot_id)
         if bot.status == "running":
-            raise ValueError("运行中的机器人请先暂停或平仓后再删除")
+            raise ValueError("Pause or close positions before deleting a running bot")
         with get_db(self.db_path, write=True) as conn:
             conn.execute("DELETE FROM quant_equity_points WHERE bot_id = ?", (bot_id,))
             conn.execute("DELETE FROM quant_orders WHERE bot_id = ?", (bot_id,))
@@ -718,7 +719,7 @@ class QuantEngine(PeriodicTask):
         now_ts = int(time.time())
         state = dict(bot.state)
         state["buy_paused"] = False
-        state["last_note"] = "机器人已启动，正在自动巡检行情与信号"
+        state["last_note"] = "Bot running; monitoring market data and signals"
         day_str = datetime.fromtimestamp(now_ts, tz=timezone.utc).date().isoformat()
         if state.get("day_str") != day_str:
             state["day_str"] = day_str
@@ -734,7 +735,7 @@ class QuantEngine(PeriodicTask):
         bot = self.get_bot(bot_id)
         now_ts = int(time.time())
         state = dict(bot.state)
-        state["last_note"] = "已人工暂停自动交易"
+        state["last_note"] = "Manually paused"
         with get_db(self.db_path, write=True) as conn:
             conn.execute(
                 "UPDATE quant_bots SET status = 'paused', state_json = ?, updated_at = ? WHERE id = ?",
@@ -806,7 +807,7 @@ class QuantEngine(PeriodicTask):
             try:
                 await send_feishu_notification(url, secret, card)
             except Exception as exc:
-                logger.warning("飞书量化推送失败: %s", exc)
+                logger.warning("Feishu quant push failed: %s", exc)
 
         tg_enabled, tg_token, tg_chat_id, tg_api_base = self._resolve_telegram_channel()
         if tg_enabled and tg_token and tg_chat_id:
@@ -818,9 +819,9 @@ class QuantEngine(PeriodicTask):
                     tg_token, tg_chat_id, msg, api_base=tg_api_base
                 )
                 if not ok:
-                    logger.warning("电报量化推送失败: %s", tg_detail)
+                    logger.warning("Telegram quant push failed: %s", tg_detail)
             except Exception as exc:
-                logger.warning("电报量化推送异常: %s", str(exc).replace(tg_token, "***"))
+                logger.warning("Telegram quant push error: %s", str(exc).replace(tg_token, "***"))
 
     async def _push_feishu(
         self,
@@ -911,7 +912,7 @@ class QuantEngine(PeriodicTask):
                     okx_ord_id="",
                     okx_algo_id="",
                     status="skipped",
-                    reason=f"{reason}（欧易可用余额不足最小卖出量，仅清理本地持仓记录）",
+                    reason=f"{reason} (OKX available balance below minimum sell size; cleared local record only)",
                 )
                 return 0.0
             okx_ord_id = str(res.get("ord_id") or "")
@@ -955,11 +956,11 @@ class QuantEngine(PeriodicTask):
             reason=reason,
         )
         await self._push_feishu(
-            f"欧易量化平仓：{'盈利' if net_pnl >= 0 else '止损'} {net_pnl:+.2f} USDT",
+            f"OKX Quant Close: {'Profit' if net_pnl >= 0 else 'Loss'} {net_pnl:+.2f} USDT",
             env=bot.env,
             bot_name=bot.name,
             symbol=symbol,
-            detail=f"动作：{reason}\n成交价：{fill_px:.4f} | 数量：{qty} | 本笔净盈亏：{net_pnl:+.4f} USDT",
+            detail=f"Action: {reason}\nFill: {fill_px:.4f} | Qty: {qty} | Net PnL: {net_pnl:+.4f} USDT",
             template="green" if net_pnl >= 0 else "orange",
         )
         return net_pnl
@@ -969,7 +970,7 @@ class QuantEngine(PeriodicTask):
         bot_id: str,
         *,
         halt: bool = False,
-        reason: str = "人工一键平仓",
+        reason: str = "Manual close-all",
         only_inst_type: Literal["SWAP", "SPOT"] | None = None,
     ) -> QuantBotModel:
         bot = self.get_bot(bot_id)
@@ -1035,7 +1036,7 @@ class QuantEngine(PeriodicTask):
         return updated
 
     async def emergency_stop_all(self) -> dict[str, Any]:
-        """全局红色急停按钮：立即平掉所有持仓、锁死机器人并关闭实盘解锁状态。"""
+        """Global emergency stop: closes all positions, halts bots, and re-locks live trading."""
         with get_db(self.db_path) as conn:
             rows = conn.execute("SELECT * FROM quant_bots").fetchall()
         stopped_count = 0
@@ -1045,16 +1046,16 @@ class QuantEngine(PeriodicTask):
             has_pos = bool(bot.state.get("positions")) or bool(bot.state.get("grid_lots"))
             if bot.status == "running" or has_pos:
                 try:
-                    await self.close_bot_positions(bot.id, halt=True, reason="全局紧急停机一键全平")
+                    await self.close_bot_positions(bot.id, halt=True, reason="Global emergency stop close-all")
                     stopped_count += 1
                 except Exception as exc:
                     errors.append(f"{bot.name}: {exc}")
                     with get_db(self.db_path, write=True) as conn:
                         conn.execute(
                             "UPDATE quant_bots SET status = 'halted', halt_reason = ?, updated_at = ? WHERE id = ?",
-                            (f"紧急停机部分异常: {exc}", int(time.time()), bot.id),
+                            (f"Emergency stop partial error: {exc}", int(time.time()), bot.id),
                         )
-        # 安全锁重新扣上
+        # Re-engage live safety lock
         raw = self._read_raw_global_config()
         raw["live_unlocked"] = False
         raw["active_env"] = "simulated"
@@ -1064,18 +1065,18 @@ class QuantEngine(PeriodicTask):
                 (_GLOBAL_CONFIG_KEY, json.dumps(raw, ensure_ascii=False)),
             )
         await self._push_feishu(
-            "欧易量化紧急停机：已执行全局一键全平",
+            "OKX Quant Emergency Stop: All Positions Closed",
             env="simulated",
-            bot_name="全局风控急停",
+            bot_name="Global Emergency Stop",
             symbol="ALL",
-            detail=f"共停止/清理 {stopped_count} 台机器人，实盘交易开关已自动上锁。" + (f"\n异常提示：{'; '.join(errors)}" if errors else ""),
+            detail=f"Stopped/cleared {stopped_count} bot(s); live trading lock re-engaged." + (f"\nErrors: {'; '.join(errors)}" if errors else ""),
             template="red",
         )
-        await self._broadcast_update("emergency_stop", None, f"已紧急停机并清理 {stopped_count} 台机器人")
+        await self._broadcast_update("emergency_stop", None, f"Emergency stopped and cleared {stopped_count} bot(s)")
         return {"stopped_count": stopped_count, "errors": errors}
 
     # ------------------------------------------------------------------
-    # 回测、样本外滚动验证、历史数据仓与网格推荐封装
+    # Backtest, walk-forward, history sync, and grid recommendation wrappers
     # ------------------------------------------------------------------
 
     def start_history_sync(self, req: QuantHistorySyncRequest) -> QuantHistorySyncStatusModel:
@@ -1120,7 +1121,7 @@ class QuantEngine(PeriodicTask):
             eff_end = min(req.end_time, now_ts) if req.end_time is not None else now_ts
             eff_start = req.start_time if req.start_time is not None else max(0, eff_end - 30 * 86400)
             if eff_end <= eff_start:
-                raise ValueError("回测结束时间必须晚于开始时间")
+                raise ValueError("Backtest end time must be later than start time")
 
             sem = asyncio.Semaphore(3)
             step_sec = max(60, interval_to_seconds(req.interval))
@@ -1157,7 +1158,7 @@ class QuantEngine(PeriodicTask):
                             arrays_map[sym] = bars_to_arrays(bars)
                         if len(arrays_map[sym]["ts"]) > 0 and int(arrays_map[sym]["ts"][0]) > eff_start + step_sec * 4:
                             earliest_str = datetime.fromtimestamp(int(arrays_map[sym]["ts"][0]), tz=timezone.utc).strftime("%Y-%m-%d")
-                            pre_warnings.append(f"{sym} 在欧易最早可用历史数据始于 {earliest_str}，已按可用区间回测")
+                            pre_warnings.append(f"Earliest OKX history for {sym} starts on {earliest_str}; backtesting available range.")
                     else:
                         arrays_map[sym] = await asyncio.to_thread(
                             self.bar_store.read_ohlcv_arrays, sym, req.interval, warmup_start, eff_end, "eth"
@@ -1180,8 +1181,8 @@ class QuantEngine(PeriodicTask):
                         if cur_len > 0 and int(arrays_map[sym]["ts"][0]) > eff_start + step_sec * 4:
                             earliest_str = datetime.fromtimestamp(int(arrays_map[sym]["ts"][0]), tz=timezone.utc).strftime("%Y-%m-%d")
                             pre_warnings.append(
-                                f"{sym} 所选 {req.interval} 区间预计 {expected_bars:,} 根 K线，当前本地可用 {cur_len:,} 根（始于 {earliest_str}）；"
-                                f"若需完整 1~10 年 5m 历史，请先点击「后台同步所选区间数据」"
+                                f"{sym} {req.interval} range expects ~{expected_bars:,} bars, {cur_len:,} available locally (from {earliest_str}); "
+                                f"click 'Sync History' to download full multi-year 5m bars."
                             )
 
                     if req.include_funding and sym.endswith("-SWAP"):
@@ -1225,7 +1226,7 @@ class QuantEngine(PeriodicTask):
         return symbols, arrays_map, rules_map, funding_map, pre_warnings, None, None
 
     def _bump_trial_count(self, strategy_type: str, interval: str, delta: int = 1) -> int:
-        """累计持久化同一策略+周期的回测/调参试错次数，供 DSR 防多重检验过拟合使用。"""
+        """Persist cumulative trial count per strategy+interval for DSR multiple-testing adjustment."""
         key = f"{strategy_type}:{interval}"
         counts: dict[str, int] = {}
         try:
@@ -1283,7 +1284,7 @@ class QuantEngine(PeriodicTask):
         return res
 
     # ------------------------------------------------------------------
-    # 7×24 巡检调度与分级风控熔断
+    # 24/7 polling scheduler and tiered risk circuit-breakers
     # ------------------------------------------------------------------
 
     async def _get_latest_bars_and_price(self, env: QuantEnv, symbol: str, interval: str) -> tuple[list[BarModel], float | None]:
@@ -1308,7 +1309,7 @@ class QuantEngine(PeriodicTask):
         positions: dict[str, Any] = dict(state.get("positions") or {})
         grid_lots: dict[str, Any] = dict(state.get("grid_lots") or {})
 
-        # 1. 拉取行情与计算当前净值
+        # 1. Fetch market data and compute current equity
         bars_map: dict[str, list[BarModel]] = {}
         prices_map: dict[str, float] = {}
         for sym in bot.symbols:
@@ -1318,7 +1319,7 @@ class QuantEngine(PeriodicTask):
                 if px and px > 0:
                     prices_map[sym] = px
             except Exception as exc:
-                logger.debug("量化拉取 %s K线失败: %s", sym, exc)
+                logger.debug("Quant bar fetch failed for %s: %s", sym, exc)
 
         unrealized = 0.0
         locked_value = 0.0
@@ -1358,7 +1359,7 @@ class QuantEngine(PeriodicTask):
         peak_eq = max(float(state.get("peak_equity") or bot.budget_usdt), equity_usdt)
         state["peak_equity"] = peak_eq
 
-        # 记录净值采样点（>=60s 节流）
+        # Record equity snapshot (>=60s throttle)
         if now_ts - int(state.get("last_equity_point_ts") or 0) >= 60:
             state["last_equity_point_ts"] = now_ts
             with get_db(self.db_path, write=True) as conn:
@@ -1367,7 +1368,7 @@ class QuantEngine(PeriodicTask):
                     (bot.id, now_ts, equity_usdt, float(state.get("realized_pnl_usdt", 0.0)), round(unrealized, 4)),
                 )
 
-        # 2. 分级风控熔断检查
+        # 2. Tiered risk circuit-breaker checks
         daily_loss_pct = ((day_start - equity_usdt) / day_start * 100.0) if day_start > 0 else 0.0
         dd_pct = ((peak_eq - equity_usdt) / peak_eq * 100.0) if peak_eq > 0 else 0.0
         if daily_loss_pct >= bot.max_daily_loss_pct or dd_pct >= bot.max_drawdown_pct:
@@ -1377,17 +1378,17 @@ class QuantEngine(PeriodicTask):
                     if positions[sym].get("inst_type") == "SWAP":
                         await self._close_single_position(
                             bot, creds, state, sym, positions.pop(sym),
-                            f"合约风控熔断触发（日亏 {daily_loss_pct:.1f}% / 回撤 {dd_pct:.1f}%）",
+                            f"Swap circuit-breaker (daily loss {daily_loss_pct:.1f}% / drawdown {dd_pct:.1f}%)",
                         )
                 state["positions"] = positions
-                state["last_note"] = f"触发合约风控熔断（日亏 {daily_loss_pct:.1f}% / 回撤 {dd_pct:.1f}%），已全平并停机"
+                state["last_note"] = f"Swap circuit-breaker triggered (daily loss {daily_loss_pct:.1f}% / drawdown {dd_pct:.1f}%); closed all and halted"
                 with get_db(self.db_path, write=True) as conn:
                     conn.execute(
                         "UPDATE quant_bots SET status = 'halted', halt_reason = ?, state_json = ?, updated_at = ? WHERE id = ?",
                         (state["last_note"], json.dumps(state, ensure_ascii=False), now_ts, bot.id),
                     )
                 await self._push_feishu(
-                    "欧易量化合约风控熔断：已自动全平停机",
+                    "OKX Quant Swap Circuit-Breaker: Closed & Halted",
                     env=bot.env,
                     bot_name=bot.name,
                     symbol=", ".join(bot.symbols),
@@ -1397,18 +1398,18 @@ class QuantEngine(PeriodicTask):
                 await self._broadcast_update("risk_halt", bot, state["last_note"])
                 return
             else:
-                # 现货：不割肉平仓，只停新买单并锁定
+                # Spot: hold inventory, pause new buys, and halt
                 state["buy_paused"] = True
                 state["positions"] = positions
                 state["grid_lots"] = grid_lots
-                state["last_note"] = f"触发现货风控红线（日亏 {daily_loss_pct:.1f}% / 回撤 {dd_pct:.1f}%），已暂停新买单、保留现货待反弹"
+                state["last_note"] = f"Spot risk limit triggered (daily loss {daily_loss_pct:.1f}% / drawdown {dd_pct:.1f}%); new buys paused, inventory held"
                 with get_db(self.db_path, write=True) as conn:
                     conn.execute(
                         "UPDATE quant_bots SET status = 'halted', halt_reason = ?, state_json = ?, updated_at = ? WHERE id = ?",
                         (state["last_note"], json.dumps(state, ensure_ascii=False), now_ts, bot.id),
                     )
                 await self._push_feishu(
-                    "欧易量化现货风控触发：已暂停新买单（保留现货）",
+                    "OKX Quant Spot Risk Trigger: New Buys Paused",
                     env=bot.env,
                     bot_name=bot.name,
                     symbol=", ".join(bot.symbols),
@@ -1420,7 +1421,7 @@ class QuantEngine(PeriodicTask):
 
         buy_paused = bool(state.get("buy_paused", False))
 
-        # 3. 策略逻辑执行
+        # 3. Execute strategy logic
         if bot.strategy_type == "trend_breakout":
             max_open = max(1, min(len(bot.symbols), int(bot.params.get("max_positions", 2 if bot.budget_usdt >= 15 else 1))))
             for sym in bot.symbols:
@@ -1464,7 +1465,7 @@ class QuantEngine(PeriodicTask):
                                 new_algo = await self.trader.place_algo_sl(creds, sym, close_side, float(cur_pos["qty"]), sig.stop_loss)
                                 cur_pos["algo_id"] = new_algo
                             except Exception as exc:
-                                logger.warning("更新移动止损单失败 %s: %s", sym, exc)
+                                logger.warning("Failed to update trailing SL for %s: %s", sym, exc)
                         cur_pos["stop_loss"] = sig.stop_loss
                         state["last_note"] = sig.reason
                 elif not buy_paused and len(positions) < max_open and sig.action in ("open_long", "open_short"):
@@ -1509,7 +1510,7 @@ class QuantEngine(PeriodicTask):
 
                 if exec_mode == "maker_limit":
                     open_orders: dict[str, Any] = dict(state.get("grid_open_orders") or {})
-                    # 1. 轮询同步现有 Maker 挂单成交/撤单状态
+                    # 1. Poll existing Maker limit orders for fills/cancellations
                     for key, info in list(open_orders.items()):
                         oid = str(info.get("ord_id") or "")
                         if not oid:
@@ -1537,7 +1538,7 @@ class QuantEngine(PeriodicTask):
                                     action="open_long", leverage=1, sz=qty, notional_usdt=notional,
                                     req_price=float(info.get("px") or fill_px), fill_price=fill_px,
                                     fee_usdt=fee, realized_pnl_usdt=None, okx_ord_id=oid, okx_algo_id="",
-                                    status="filled", reason=f"网格第 {int(g_idx_str) + 1} 格 Maker 限价买单成交",
+                                    status="filled", reason=f"Grid level {int(g_idx_str) + 1} Maker buy filled",
                                 )
                             elif info.get("side") == "sell" and qty > 0:
                                 entry_px = float(info.get("entry_px") or fill_px)
@@ -1550,7 +1551,7 @@ class QuantEngine(PeriodicTask):
                                     action="close", leverage=1, sz=qty, notional_usdt=notional,
                                     req_price=float(info.get("px") or fill_px), fill_price=fill_px,
                                     fee_usdt=fee, realized_pnl_usdt=net_pnl, okx_ord_id=oid, okx_algo_id="",
-                                    status="filled", reason=f"网格第 {int(g_idx_str) + 1} 格 Maker 高抛止盈成交",
+                                    status="filled", reason=f"Grid level {int(g_idx_str) + 1} Maker TP sell filled",
                                 )
                             open_orders.pop(key, None)
                         elif od_state in ("canceled", "mmp_canceled"):
@@ -1558,7 +1559,7 @@ class QuantEngine(PeriodicTask):
                                 state["cash_usdt"] = round(float(state.get("cash_usdt", 0.0)) + float(info["reserved_usdt"]), 4)
                             open_orders.pop(key, None)
 
-                    # 2. 为已持仓且尚无卖单的网格补挂 post_only 止盈卖单
+                    # 2. Place post_only TP sells for open grid lots missing an order
                     for g_idx_str, lot in list(grid_lots.items()):
                         sell_key = f"sell:{g_idx_str}"
                         if sell_key in open_orders:
@@ -1580,10 +1581,10 @@ class QuantEngine(PeriodicTask):
                             except OkxApiError:
                                 pass
 
-                    # 3. 行情健康时挂最多 2 档下方 post_only 买单
+                    # 3. Place up to 2 post_only buys below spot when regime is healthy
                     if buy_paused or bad_grid_regime:
                         if bad_grid_regime:
-                            state["last_note"] = f"行情状态机保护：当前为{'空头单边' if regime_name == 'trend_down' else '极端暴动'} (ADX={adx_val:.1f})，暂停网格挂买"
+                            state["last_note"] = f"Regime guard: {'downtrend' if regime_name == 'trend_down' else 'volatile shock'} (ADX={adx_val:.1f}); grid buys paused"
                     else:
                         per_grid_budget = bot.budget_usdt / max(2, grid_count // 2)
                         avail_cash = float(state.get("cash_usdt", bot.budget_usdt))
@@ -1622,7 +1623,7 @@ class QuantEngine(PeriodicTask):
                                             state["last_note"] = str(exc)
                     state["grid_open_orders"] = open_orders
                 else:
-                    # Taker 市价模式：先卖出高抛格
+                    # Taker market mode: sell upper TP lots first
                     for g_idx_str in sorted(list(grid_lots.keys()), key=lambda x: int(x)):
                         g_idx = int(g_idx_str)
                         sell_px = levels[min(grid_count, g_idx + 1)]
@@ -1641,18 +1642,18 @@ class QuantEngine(PeriodicTask):
                                     "ct_val": rule.ct_val,
                                     "leverage": 1,
                                 },
-                                f"网格第 {g_idx + 1} 格触及 {sell_px:.4f} 高抛止盈",
+                                f"Grid level {g_idx + 1} TP sell at {sell_px:.4f}",
                             )
 
-                    # 再买入低吸格（受行情状态机保护）
+                    # Buy lower dip levels (guarded by regime filter)
                     if not buy_paused:
                         if bad_grid_regime:
-                            state["last_note"] = f"行情状态机保护：当前为{'空头单边' if regime_name == 'trend_down' else '极端暴动'} (ADX={adx_val:.1f})，暂停网格低吸防深套"
+                            state["last_note"] = f"Regime guard: {'downtrend' if regime_name == 'trend_down' else 'volatile shock'} (ADX={adx_val:.1f}); grid dip buys paused"
                         else:
                             tick = await self.trader.fetch_ticker_spread(bot.env, primary)
                             spread = tick.get("spread_bps")
                             if spread is not None and spread > max_spread_bps:
-                                state["last_note"] = f"{primary} 当前点差 {spread:.1f} bps 超过保护线 {max_spread_bps:.1f} bps，暂缓网格买入"
+                                state["last_note"] = f"{primary} spread {spread:.1f} bps exceeds limit {max_spread_bps:.1f} bps; grid buy deferred"
                             else:
                                 per_grid_budget = bot.budget_usdt / max(2, grid_count // 2)
                                 avail_cash = float(state.get("cash_usdt", bot.budget_usdt))
@@ -1678,12 +1679,12 @@ class QuantEngine(PeriodicTask):
                                                     action="open_long", leverage=1, sz=q_sz, notional_usdt=notional,
                                                     req_price=px, fill_price=px, fee_usdt=fee, realized_pnl_usdt=None,
                                                     okx_ord_id=str(ord_res.get("ord_id") or ""), okx_algo_id="",
-                                                    status="filled", reason=f"网格第 {g_idx + 1} 格触及 {buy_px:.4f} 低吸建仓",
+                                                    status="filled", reason=f"Grid level {g_idx + 1} dip buy at {buy_px:.4f}",
                                                 )
                                                 await self._push_feishu(
-                                                    f"欧易网格低吸买入 {primary}",
+                                                    f"OKX Grid Buy {primary}",
                                                     env=bot.env, bot_name=bot.name, symbol=primary,
-                                                    detail=f"触发第 {g_idx + 1} 格 ({buy_px:.4f})，现价 {px:.4f} 买入 {q_sz}",
+                                                    detail=f"Level {g_idx + 1} ({buy_px:.4f}) triggered at {px:.4f}; bought {q_sz}",
                                                 )
                                                 break
                                             except OkxApiError as exc:
@@ -1698,7 +1699,7 @@ class QuantEngine(PeriodicTask):
                 target_set = set(rot.target_symbols)
                 for sym in list(positions.keys()):
                     if sym not in target_set:
-                        await self._close_single_position(bot, creds, state, sym, positions.pop(sym), "强弱轮动换仓卖出")
+                        await self._close_single_position(bot, creds, state, sym, positions.pop(sym), "Momentum rotation exit")
                 if not buy_paused and not rot.cash_hedge:
                     for sym in rot.target_symbols:
                         if sym in positions:
@@ -1753,7 +1754,7 @@ class QuantEngine(PeriodicTask):
             if not cur_px or cur_px <= 0:
                 return
             if spread is not None and spread > max_spread_bps:
-                state["last_note"] = f"{symbol} 点差 {spread:.1f} bps 超过保护阈值 {max_spread_bps:.1f} bps，暂缓开仓"
+                state["last_note"] = f"{symbol} spread {spread:.1f} bps exceeds limit {max_spread_bps:.1f} bps; entry deferred"
                 return
             macro_mult = 1.0
             if side == "long" and self.market_hub is not None:
@@ -1762,7 +1763,7 @@ class QuantEngine(PeriodicTask):
                     if gcfg.macro_shield_enabled:
                         shield = await self.market_hub.get_macro_shield(refresh=False)
                         if shield.regime == "DEFENSIVE" and not shield.allow_new_long:
-                            state["last_note"] = f"宏观风控护盾触发防守警戒（评分 {shield.score:.0f}），暂缓 {symbol} 开多"
+                            state["last_note"] = f"Macro Shield defensive (score {shield.score:.0f}); long entry on {symbol} paused"
                             return
                         macro_mult = max(0.25, min(1.0, float(shield.size_multiplier)))
                 except Exception as shield_exc:
@@ -1785,7 +1786,7 @@ class QuantEngine(PeriodicTask):
                 alloc_fraction=0.90 * macro_mult,
             )
             if sizing.qty <= 0:
-                state["last_note"] = sizing.rejected_reason or f"{symbol} 未达到最小下单量"
+                state["last_note"] = sizing.rejected_reason or f"{symbol} below minimum order size"
                 return
 
             eff_lever = sizing.leverage
@@ -1831,7 +1832,7 @@ class QuantEngine(PeriodicTask):
                 "algo_id": "",
                 "opened_at": int(time.time()),
             }
-            state["last_note"] = f"已开仓 {symbol} ({'做多' if side == 'long' else '做空'} {eff_lever}x)"
+            state["last_note"] = f"Opened {symbol} ({'long' if side == 'long' else 'short'} {eff_lever}x)"
             self._record_order(
                 bot=bot,
                 symbol=symbol,
@@ -1851,17 +1852,17 @@ class QuantEngine(PeriodicTask):
                 reason=reason,
             )
             await self._push_feishu(
-                f"欧易量化开仓：{'做多' if side == 'long' else '做空'} {symbol}",
+                f"OKX Quant Entry: {'LONG' if side == 'long' else 'SHORT'} {symbol}",
                 env=bot.env,
                 bot_name=bot.name,
                 symbol=symbol,
-                detail=f"策略信号：{reason}\n杠杆：{eff_lever}x 逐仓 | 数量：{sizing.qty} | 成交价：{fill_px:.4f} | 止损：{stop_loss or '--'}",
+                detail=f"Signal: {reason}\nLeverage: {eff_lever}x isolated | Qty: {sizing.qty} | Fill: {fill_px:.4f} | SL: {stop_loss or '--'}",
                 template="blue",
             )
             await self._broadcast_update("order_filled", bot, state["last_note"])
         except Exception as exc:
-            logger.warning("机器人 %s 开仓 %s 失败: %s", bot.name, symbol, exc)
-            state["last_note"] = f"开仓 {symbol} 失败: {exc}"
+            logger.warning("Bot %s failed to open %s: %s", bot.name, symbol, exc)
+            state["last_note"] = f"Entry failed on {symbol}: {exc}"
             self._record_order(
                 bot=bot,
                 symbol=symbol,
@@ -1902,11 +1903,11 @@ class QuantEngine(PeriodicTask):
             eq = float(b.state.get("equity_usdt", b.budget_usdt))
             pnl = eq - b.budget_usdt
             pct = (pnl / b.budget_usdt * 100.0) if b.budget_usdt > 0 else 0.0
-            lines.append(f"• {b.name} [{'模拟' if b.env == 'simulated' else '实盘'}]: 净值 {eq:.2f} USDT ({pct:+.2f}%)")
+            lines.append(f"• {b.name} [{'SIM' if b.env == 'simulated' else 'LIVE'}]: Equity {eq:.2f} USDT ({pct:+.2f}%)")
         await self._push_feishu(
-            "欧易量化每日战报汇总",
+            "OKX Quant Daily Summary",
             env=cfg.active_env,
-            bot_name="全策略战报",
+            bot_name="Portfolio Report",
             symbol="PORTFOLIO",
             detail="\n".join(lines),
             template="blue",
@@ -1918,7 +1919,7 @@ class QuantEngine(PeriodicTask):
             )
 
     async def tick_once(self) -> None:
-        """执行一轮所有运行中机器人的巡检、风控与交易决策。"""
+        """Run one tick of monitoring, risk checks, and signal execution across all running bots."""
         if self._tick_lock.locked():
             return
         async with self._tick_lock:
@@ -1932,14 +1933,14 @@ class QuantEngine(PeriodicTask):
                 if bot.env == "live" and not cfg.live_unlocked:
                     with get_db(self.db_path, write=True) as conn:
                         conn.execute(
-                            "UPDATE quant_bots SET status = 'paused', halt_reason = '实盘尚未解锁，自动暂停', updated_at = ? WHERE id = ?",
+                            "UPDATE quant_bots SET status = 'paused', halt_reason = 'Live mode locked; auto-paused', updated_at = ? WHERE id = ?",
                             (int(time.time()), bot.id),
                         )
                     continue
                 try:
                     await self._evaluate_bot_once(bot, cfg.max_spread_bps)
                 except Exception as exc:
-                    logger.warning("量化巡检异常 (%s): %s", bot.name, exc)
+                    logger.warning("Quant tick error (%s): %s", bot.name, exc)
             await self._maybe_send_daily_report()
 
     async def _run_loop(self) -> None:
@@ -1947,6 +1948,6 @@ class QuantEngine(PeriodicTask):
             try:
                 await self.tick_once()
             except Exception as exc:
-                logger.warning("量化后台调度循环异常: %s", exc)
+                logger.warning("Quant scheduler loop error: %s", exc)
             if await self._sleep_or_stop(self.interval_sec):
                 break

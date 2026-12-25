@@ -30,15 +30,15 @@ function makeShape(time: number, title: string, text: string): PineShapePoint {
 }
 
 describe("pineSignalBacktest", () => {
-  it("可将 ASM Pro 风格 BUY / EXIT / SELL+ 信号撮合为完整成交、绩效与净值曲线", () => {
+  it("matches ASM Pro BUY / EXIT / SELL+ signals into trades, metrics, and equity curve", () => {
     const bars = makeBars([100, 102, 108, 110, 106, 98, 95, 97]);
     const shapes: PineShapePoint[] = [
-      // 扫损点 "S" 不应误判为空单信号
+      // Sweep marker "S" must not be misclassified as a short signal
       makeShape(bars[0].ts, "Sweep Low", "S"),
-      // 第 1 笔：做多 102 -> 110 平多（盈利）
+      // Trade 1: long 102 -> 110 exit (profit)
       makeShape(bars[1].ts, "Long Entry", "BUY"),
       makeShape(bars[3].ts, "Exit Long", "EXIT L"),
-      // 第 2 笔：强做空 106 -> 98 平空（盈利）
+      // Trade 2: strong short 106 -> 98 exit (profit)
       makeShape(bars[4].ts, "Strong Short", "SELL+"),
       makeShape(bars[5].ts, "Exit Short", "EXIT S"),
     ];
@@ -66,7 +66,7 @@ describe("pineSignalBacktest", () => {
     expect(res!.markers).toHaveLength(4);
   });
 
-  it("支持反手信号（持多直接遇 SELL 平多并开空）与标签补充解析", () => {
+  it("supports reverse signals (SELL closes long and opens short) and label fallback parsing", () => {
     const bars = makeBars([100, 110, 100, 90]);
     const labels: PineLabelDrawing[] = [
       { id: 1, x: 0, y: 99, text: "BUY 75%\nRR 2 | C 72%", color: "#0fbf9f", textcolor: "#fff", xloc: "bar_index", yloc: "price", style: "style_label_up", size: "small" },
@@ -93,7 +93,7 @@ describe("pineSignalBacktest", () => {
     expect(res!.trades[1].exit_price).toBe(100);
   });
 
-  it("纯画线指标无买卖信号时返回 null；信号指标当前周期 0 触发返回 0 笔合法结果", () => {
+  it("returns null for pure plot indicators; returns 0 trades for silent signal indicators", () => {
     const bars = makeBars([100, 101, 102]);
     expect(
       simulateIndicatorSignalBacktest({

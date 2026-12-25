@@ -26,15 +26,15 @@ export function MarketNewsPanel({ onSelectSymbol }: { onSelectSymbol?: () => voi
     <div className="flex-1 flex flex-col min-h-0 text-xs">
       <div className="p-2 border-b border-[var(--tv-border)] flex items-center justify-between gap-2 shrink-0">
         <div className="flex rounded border border-[var(--tv-border)] overflow-hidden">
-          {([["watchlist", "全自选聚合"], ["symbol", `${pane.symbol} 资讯`]] as const).map(([id, lbl]) => (
+          {([["watchlist", "Watchlist"], ["symbol", `${pane.symbol} News`]] as const).map(([id, lbl]) => (
             <button key={id} onClick={() => setScope(id)} className={`px-2 py-1 text-[11px] cursor-pointer ${scope === id ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)] hover:text-[var(--tv-text)]"}`}>{lbl}</button>
           ))}
         </div>
-        <button onClick={() => void load()} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="刷新新闻流"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
+        <button onClick={() => void load()} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="Refresh news feed"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
       </div>
       <div className="flex-1 overflow-y-auto divide-y divide-[var(--tv-border)]/50">
-        {loading && !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">正在聚合市场新闻...</div>
-          : !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">暂无最新相关新闻</div>
+        {loading && !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">Loading market news...</div>
+          : !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">No recent news available</div>
           : items.map((item, idx) => (
             <div key={`${item.symbol}-${idx}`} className="p-2.5 hover:bg-[var(--tv-panel-hover)]/60 space-y-1">
               <div className="flex items-center justify-between gap-2 text-[10px]">

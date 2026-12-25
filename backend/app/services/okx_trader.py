@@ -1,4 +1,4 @@
-"""欧易（OKX）v5 实盘与模拟盘统一交易执行器（HMAC-SHA256 签名 + 精度规整 + 强制逐仓）。"""
+"""OKX v5 unified live & simulated trading executor (HMAC-SHA256 signing, lot/tick rounding, forced isolated margin)."""
 
 from __future__ import annotations
 
@@ -30,41 +30,41 @@ _US_STOCK_SET = set(US_STOCK_BASES)
 _CRYPTO_SET = set(CRYPTO_BASES)
 
 _DISPLAY_NAME_MAP: dict[str, str] = {
-    "NVDA": "英伟达",
-    "TSLA": "特斯拉",
-    "AAPL": "苹果",
-    "MSFT": "微软",
-    "AMZN": "亚马逊",
+    "NVDA": "NVIDIA",
+    "TSLA": "Tesla",
+    "AAPL": "Apple",
+    "MSFT": "Microsoft",
+    "AMZN": "Amazon",
     "META": "Meta",
-    "GOOGL": "谷歌",
-    "QQQ": "纳指100 ETF",
-    "SPY": "标普500 ETF",
+    "GOOGL": "Alphabet",
+    "QQQ": "Nasdaq 100 ETF",
+    "SPY": "S&P 500 ETF",
     "COIN": "Coinbase",
     "MSTR": "MicroStrategy",
     "AMD": "AMD",
-    "NFLX": "奈飞",
+    "NFLX": "Netflix",
     "PLTR": "Palantir",
-    "INTC": "英特尔",
+    "INTC": "Intel",
     "HOOD": "Robinhood",
     "ARM": "Arm",
-    "SMCI": "超微电脑",
-    "BTC": "比特币",
-    "ETH": "以太坊",
+    "SMCI": "Super Micro",
+    "BTC": "Bitcoin",
+    "ETH": "Ethereum",
     "SOL": "Solana",
-    "DOGE": "狗狗币",
-    "XRP": "瑞波币",
-    "BNB": "币安币",
+    "DOGE": "Dogecoin",
+    "XRP": "XRP",
+    "BNB": "BNB",
     "SUI": "Sui",
     "PEPE": "Pepe",
-    "AVAX": "雪崩",
-    "ADA": "艾达币",
+    "AVAX": "Avalanche",
+    "ADA": "Cardano",
     "LINK": "Chainlink",
     "OKB": "OKB",
 }
 
 
 class OkxApiError(RuntimeError):
-    """欧易 v5 API 调用异常。"""
+    """OKX v5 API error."""
 
     def __init__(self, message: str, *, code: str = "", status_code: int = 0, payload: Any = None) -> None:
         super().__init__(message)
@@ -75,7 +75,7 @@ class OkxApiError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class OkxCredentials:
-    """欧易 API 凭证，严格绑定环境标识。"""
+    """OKX API credentials bound to a specific environment."""
 
     api_key: str
     secret_key: str
@@ -84,7 +84,7 @@ class OkxCredentials:
 
 
 def okx_iso_timestamp(now: datetime | None = None) -> str:
-    """生成 OKX v5 规范的 UTC ISO8601 毫秒时间戳。"""
+    """Generate an OKX v5 compliant UTC ISO8601 millisecond timestamp."""
     dt = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
 
@@ -96,7 +96,7 @@ def build_okx_auth_headers(
     body_str: str = "",
     timestamp: str | None = None,
 ) -> dict[str, str]:
-    """构建 OKX v5 HMAC-SHA256 签名请求头；仅模拟盘注入 x-simulated-trading: 1。"""
+    """Build OKX v5 HMAC-SHA256 auth headers; injects x-simulated-trading: 1 only in simulated mode."""
     ts = timestamp or okx_iso_timestamp()
     prehash = f"{ts}{method.upper()}{request_path}{body_str}"
     digest = hmac.new(
@@ -134,7 +134,7 @@ def _format_decimal_str(val: Decimal) -> str:
 
 
 def quantize_size(raw_sz: float | Decimal, lot_sz: float | Decimal, min_sz: float | Decimal) -> float:
-    """按 lot_sz 向下取整下单数量，低于 min_sz 返回 0.0。"""
+    """Floor order size to lot_sz; returns 0.0 if below min_sz."""
     d_raw = _to_decimal(raw_sz)
     d_lot = _to_decimal(lot_sz, Decimal("0.01"))
     d_min = _to_decimal(min_sz, Decimal("0.01"))
@@ -148,7 +148,7 @@ def quantize_size(raw_sz: float | Decimal, lot_sz: float | Decimal, min_sz: floa
 
 
 def quantize_price(raw_px: float | Decimal, tick_sz: float | Decimal) -> float:
-    """按 tick_sz 四舍五入价格精度，保证为正数。"""
+    """Round price to tick_sz precision, ensuring a positive value."""
     d_px = _to_decimal(raw_px)
     d_tick = _to_decimal(tick_sz, Decimal("0.01"))
     if d_px <= 0:
@@ -167,7 +167,7 @@ def _classify_instrument(inst_id: str, inst_type: Literal["SPOT", "SWAP"]) -> tu
     str,
     bool,
 ]:
-    """识别品种分类、中文展示名以及是否属于本次量化预设关注范围。"""
+    """Classify instrument category, display name, and whether it belongs to the preset quant universe."""
     upper = inst_id.upper()
     parts = upper.split("-")
     base = parts[0] if parts else upper
@@ -175,20 +175,20 @@ def _classify_instrument(inst_id: str, inst_type: Literal["SPOT", "SWAP"]) -> tu
         if base.startswith("X") and base[1:] in _US_STOCK_SET:
             stock = base[1:]
             cn = _DISPLAY_NAME_MAP.get(stock, stock)
-            return "us_stock_spot", f"{cn} 代币化美股 ({upper})", True
+            return "us_stock_spot", f"{cn} Tokenized Equity ({upper})", True
         if base in _US_STOCK_SET:
             cn = _DISPLAY_NAME_MAP.get(base, base)
-            return "us_stock_spot", f"{cn} 现货 ({upper})", True
+            return "us_stock_spot", f"{cn} Spot ({upper})", True
         cn = _DISPLAY_NAME_MAP.get(base, base)
-        return "crypto_spot", f"{cn} 现货 ({upper})", base in _CRYPTO_SET
+        return "crypto_spot", f"{cn} Spot ({upper})", base in _CRYPTO_SET
 
     # SWAP
     stock_key = base[1:] if base.startswith("X") and base[1:] in _US_STOCK_SET else base
     if stock_key in _US_STOCK_SET:
         cn = _DISPLAY_NAME_MAP.get(stock_key, stock_key)
-        return "us_stock_swap", f"{cn} 美股永续 ({upper})", True
+        return "us_stock_swap", f"{cn} Equity Perp ({upper})", True
     cn = _DISPLAY_NAME_MAP.get(base, base)
-    return "crypto_swap", f"{cn} 永续 ({upper})", base in _CRYPTO_SET
+    return "crypto_swap", f"{cn} Perp ({upper})", base in _CRYPTO_SET
 
 
 def _extract_okx_error(payload: Any, status_code: int, path: str) -> str:
@@ -201,14 +201,14 @@ def _extract_okx_error(payload: Any, status_code: int, path: str) -> str:
         if isinstance(data, list) and data and isinstance(data[0], dict):
             sub_code = str(data[0].get("sCode") or "")
             sub_msg = str(data[0].get("sMsg") or "").strip()
-        detail = sub_msg or msg or "欧易接口返回未知错误"
+        detail = sub_msg or msg or "Unknown OKX API error"
         tag = sub_code or code
-        return f"欧易接口错误 ({path}, HTTP {status_code}, code={tag}): {detail}"
-    return f"欧易接口响应无效 ({path}, HTTP {status_code})"
+        return f"OKX API error ({path}, HTTP {status_code}, code={tag}): {detail}"
+    return f"Invalid OKX API response ({path}, HTTP {status_code})"
 
 
 class OkxTrader:
-    """欧易 v5 交易与行情精度适配器。"""
+    """OKX v5 trading and instrument precision adapter."""
 
     def __init__(self, base_url: str | None = None, max_concurrency: int = 8) -> None:
         self.base_url = (base_url or settings.openview_okx_base_url).rstrip("/")
@@ -242,7 +242,7 @@ class OkxTrader:
         try:
             payload = resp.json()
         except Exception as exc:
-            raise OkxApiError(f"欧易接口响应解析失败 ({path}, HTTP {resp.status_code})", status_code=resp.status_code) from exc
+            raise OkxApiError(f"Failed to parse OKX response ({path}, HTTP {resp.status_code})", status_code=resp.status_code) from exc
 
         if resp.status_code >= 400 or not isinstance(payload, dict) or str(payload.get("code", "0")) != "0":
             code = str(payload.get("code", "")) if isinstance(payload, dict) else ""
@@ -282,7 +282,7 @@ class OkxTrader:
         try:
             payload = resp.json()
         except Exception as exc:
-            raise OkxApiError(f"欧易私有接口响应解析失败 ({path}, HTTP {resp.status_code})", status_code=resp.status_code) from exc
+            raise OkxApiError(f"Failed to parse OKX private response ({path}, HTTP {resp.status_code})", status_code=resp.status_code) from exc
 
         if resp.status_code >= 400 or not isinstance(payload, dict) or str(payload.get("code", "0")) != "0":
             code = str(payload.get("code", "")) if isinstance(payload, dict) else ""
@@ -357,7 +357,7 @@ class OkxTrader:
         )
 
     async def get_instrument_rule(self, env: QuantEnv, inst_id: str) -> QuantInstrumentRuleModel:
-        """获取指定品种在模拟盘或实盘下的真实精度与杠杆上限规则。"""
+        """Fetch real lot/tick precision and max leverage rules for an instrument in simulated or live env."""
         upper = inst_id.strip().upper()
         inst_type: Literal["SPOT", "SWAP"] = "SWAP" if upper.endswith("-SWAP") else "SPOT"
         insts, tickers = await asyncio.gather(
@@ -366,11 +366,11 @@ class OkxTrader:
         )
         raw = insts.get(upper)
         if raw is None:
-            raise OkxApiError(f"欧易{'模拟盘' if env == 'simulated' else '实盘'}当前未上线交易对: {upper}")
+            raise OkxApiError(f"Instrument not listed on OKX ({env}): {upper}")
         return self._build_rule_model(raw, inst_type, tickers.get(upper))
 
     async def list_supported_instruments(self, env: QuantEnv) -> list[QuantInstrumentRuleModel]:
-        """汇总欧易当前支持的全部代币化美股、美股永续与主流加密货币规则与最小门槛。"""
+        """List all supported tokenized equities, equity perpetuals, and major crypto pairs with order minimums."""
         spot_map, swap_map, spot_tickers, swap_tickers = await asyncio.gather(
             self._load_instruments_map(env, "SPOT"),
             self._load_instruments_map(env, "SWAP"),
@@ -399,7 +399,7 @@ class OkxTrader:
         return results
 
     async def fetch_ticker_spread(self, env: QuantEnv, inst_id: str) -> dict[str, float | None]:
-        """查询当前最新价与买卖盘口点差（单位 bps）。"""
+        """Fetch latest price and bid-ask spread in bps."""
         upper = inst_id.strip().upper()
         rows = await self._public_get(env, "/api/v5/market/ticker", {"instId": upper})
         if not rows:
@@ -414,7 +414,7 @@ class OkxTrader:
         return {"last": last, "bid": bid, "ask": ask, "spread_bps": spread_bps}
 
     async def test_connection_and_balance(self, creds: OkxCredentials) -> dict[str, float]:
-        """验证欧易 API 密钥连通性并返回当前 USDT 可用/总权益。"""
+        """Verify OKX API credentials and return available/total USDT equity."""
         rows = await self._private_request(creds, "GET", "/api/v5/account/balance", params={"ccy": "USDT"})
         total_eq = 0.0
         usdt_available = 0.0
@@ -434,7 +434,7 @@ class OkxTrader:
         }
 
     async def fetch_spot_balance(self, creds: OkxCredentials, ccy: str) -> float:
-        """查询现货指定币种可用余额。"""
+        """Query available spot balance for a currency."""
         target = ccy.strip().upper()
         rows = await self._private_request(creds, "GET", "/api/v5/account/balance", params={"ccy": target})
         if not rows:
@@ -445,7 +445,7 @@ class OkxTrader:
         return 0.0
 
     async def fetch_positions(self, creds: OkxCredentials, inst_id: str | None = None) -> list[dict[str, Any]]:
-        """查询欧易永续合约持仓列表。"""
+        """Fetch open OKX perpetual swap positions."""
         params: dict[str, Any] = {"instType": "SWAP"}
         if inst_id:
             params["instId"] = inst_id.strip().upper()
@@ -471,7 +471,7 @@ class OkxTrader:
         return out
 
     async def set_isolated_leverage(self, creds: OkxCredentials, inst_id: str, lever: int) -> int:
-        """强制设置逐仓杠杆倍数（mgnMode=isolated），防止连累其他仓位。"""
+        """Enforce isolated margin leverage (mgnMode=isolated) to prevent cross-position liquidation."""
         rule = await self.get_instrument_rule(creds.env, inst_id)
         if rule.inst_type != "SWAP":
             return 1
@@ -502,12 +502,12 @@ class OkxTrader:
         tp_trigger_px: float | None = None,
         client_ord_id: str = "",
     ) -> dict[str, Any]:
-        """提交现货（cash）或合约（isolated）委托，并在开仓时同步挂载服务端硬止损/止盈单。"""
+        """Submit a spot (cash) or swap (isolated) order with optional server-side TP/SL triggers."""
         rule = await self.get_instrument_rule(creds.env, inst_id)
         q_sz = quantize_size(sz, rule.lot_sz, rule.min_sz)
         if q_sz <= 0:
             raise OkxApiError(
-                f"{rule.inst_id} 下单数量 {sz} 低于最小下单门槛 {rule.min_sz}"
+                f"{rule.inst_id} order size {sz} is below minimum {rule.min_sz}"
             )
 
         body: dict[str, Any] = {
@@ -529,7 +529,7 @@ class OkxTrader:
 
         if ord_type in ("limit", "post_only"):
             if px is None or px <= 0:
-                raise OkxApiError("限价单必须提供有效价格")
+                raise OkxApiError("Limit orders require a valid price")
             q_px = quantize_price(px, rule.tick_sz)
             body["px"] = _format_decimal_str(_to_decimal(q_px))
 
@@ -565,7 +565,7 @@ class OkxTrader:
         sz: float,
         sl_trigger_px: float,
     ) -> str:
-        """为合约持仓挂设服务端条件止损单（用于移动止损上移/下移）。"""
+        """Place a server-side conditional stop-loss order for trailing stop updates."""
         rule = await self.get_instrument_rule(creds.env, inst_id)
         if rule.inst_type != "SWAP":
             return ""
@@ -587,7 +587,7 @@ class OkxTrader:
         return str(rows[0].get("algoId") or "") if rows else ""
 
     async def cancel_algo_orders(self, creds: OkxCredentials, inst_id: str, algo_ids: list[str]) -> None:
-        """撤销指定的合约条件止损单。"""
+        """Cancel specified conditional stop-loss algo orders."""
         clean_ids = [aid for aid in algo_ids if aid]
         if not clean_ids:
             return
@@ -595,7 +595,7 @@ class OkxTrader:
         await self._private_request(creds, "POST", "/api/v5/trade/cancel-algos", body=body)
 
     async def cancel_pending_algos_for_inst(self, creds: OkxCredentials, inst_id: str) -> int:
-        """查询并撤销指定合约标的在欧易挂起的条件止损单（含 conditional/oco），防止重复留单。"""
+        """Cancel all pending conditional/OCO algo orders for a swap instrument to prevent orphan stops."""
         upper = inst_id.strip().upper()
         if not upper.endswith("-SWAP"):
             return 0
@@ -619,7 +619,7 @@ class OkxTrader:
         return len(unique_ids)
 
     async def close_swap_position(self, creds: OkxCredentials, inst_id: str) -> dict[str, Any]:
-        """市价全平指定永续合约逐仓仓位。"""
+        """Close an entire isolated perpetual swap position at market."""
         upper = inst_id.strip().upper()
         rows = await self._private_request(
             creds,
@@ -630,7 +630,7 @@ class OkxTrader:
         return rows[0] if rows else {}
 
     async def sell_spot_balance(self, creds: OkxCredentials, base_ccy: str, inst_id: str, qty: float | None = None) -> dict[str, Any] | None:
-        """市价卖出现货持仓（按可卖数量与最小步长规整）。"""
+        """Sell available spot balance at market, rounded to lot_sz/min_sz."""
         avail = await self.fetch_spot_balance(creds, base_ccy)
         target_qty = avail if qty is None else min(avail, float(qty))
         rule = await self.get_instrument_rule(creds.env, inst_id)
@@ -640,7 +640,7 @@ class OkxTrader:
         return await self.place_order(creds, rule.inst_id, "sell", q_sz, ord_type="market")
 
     async def cancel_order(self, creds: OkxCredentials, inst_id: str, ord_id: str) -> None:
-        """撤回普通限价委托。"""
+        """Cancel a regular limit order."""
         await self._private_request(
             creds,
             "POST",
@@ -649,7 +649,7 @@ class OkxTrader:
         )
 
     async def fetch_open_orders(self, creds: OkxCredentials, inst_id: str) -> list[dict[str, Any]]:
-        """查询指定标的当前未成交挂单列表。"""
+        """Fetch pending unfilled orders for an instrument."""
         upper = inst_id.strip().upper()
         rows = await self._private_request(
             creds,
@@ -679,7 +679,7 @@ class OkxTrader:
         *,
         max_pages: int = 40,
     ) -> list[tuple[int, float]]:
-        """分页拉取欧易永续合约 8 小时结算资金费率历史 [(ts_sec, rate)]。"""
+        """Fetch paginated 8-hour perpetual swap funding rate history as [(ts_sec, rate)]."""
         upper = inst_id.strip().upper()
         if not upper.endswith("-SWAP") or end_ts <= start_ts:
             return []
@@ -728,7 +728,7 @@ class OkxTrader:
         return sorted(collected.items())
 
     async def get_order(self, creds: OkxCredentials, inst_id: str, ord_id: str) -> dict[str, Any]:
-        """查询订单成交详情（含均价、成交量与手续费）。"""
+        """Fetch order execution details (average fill price, filled size, fee)."""
         rows = await self._private_request(
             creds,
             "GET",

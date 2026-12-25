@@ -49,7 +49,7 @@ class ChartSyncBus {
             entry.chart.clearCrosshairPosition();
           }
         } catch {
-          // 忽略未就绪或无对应时间戳的分屏
+          // Ignore panes that are not ready or lack a matching timestamp
         }
       }
     } finally {
@@ -66,7 +66,7 @@ class ChartSyncBus {
         try {
           entry.chart.timeScale().setVisibleRange(range);
         } catch {
-          // 目标分屏数据为空或时间范围不重叠时安全忽略
+          // Safely ignore when target pane has no data or non-overlapping time range
         }
       }
     } finally {

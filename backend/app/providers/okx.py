@@ -1,4 +1,4 @@
-"""欧易（OKX）加密货币现货与永续合约公开 REST 行情适配器。"""
+"""OKX public REST market data provider for crypto spot and perpetual swaps."""
 
 from __future__ import annotations
 
@@ -40,14 +40,14 @@ _POPULAR_BASES = {
     "LTC": 13, "DOT": 14, "ARB": 15, "OP": 16, "OKB": 17,
 }
 _OKX_FALLBACK_RESULTS: list[SearchResultModel] = [
-    SearchResultModel(symbol="BTC-USDT-SWAP", name="BTC/USDT 永续合约", exchange="OKX", quote_type="SWAP", market_type="crypto"),
-    SearchResultModel(symbol="BTC-USDT", name="BTC/USDT 现货", exchange="OKX", quote_type="SPOT", market_type="crypto"),
-    SearchResultModel(symbol="ETH-USDT-SWAP", name="ETH/USDT 永续合约", exchange="OKX", quote_type="SWAP", market_type="crypto"),
-    SearchResultModel(symbol="ETH-USDT", name="ETH/USDT 现货", exchange="OKX", quote_type="SPOT", market_type="crypto"),
-    SearchResultModel(symbol="SOL-USDT-SWAP", name="SOL/USDT 永续合约", exchange="OKX", quote_type="SWAP", market_type="crypto"),
-    SearchResultModel(symbol="SOL-USDT", name="SOL/USDT 现货", exchange="OKX", quote_type="SPOT", market_type="crypto"),
-    SearchResultModel(symbol="DOGE-USDT-SWAP", name="DOGE/USDT 永续合约", exchange="OKX", quote_type="SWAP", market_type="crypto"),
-    SearchResultModel(symbol="XRP-USDT-SWAP", name="XRP/USDT 永续合约", exchange="OKX", quote_type="SWAP", market_type="crypto"),
+    SearchResultModel(symbol="BTC-USDT-SWAP", name="BTC/USDT Perpetual Swap", exchange="OKX", quote_type="SWAP", market_type="crypto"),
+    SearchResultModel(symbol="BTC-USDT", name="BTC/USDT Spot", exchange="OKX", quote_type="SPOT", market_type="crypto"),
+    SearchResultModel(symbol="ETH-USDT-SWAP", name="ETH/USDT Perpetual Swap", exchange="OKX", quote_type="SWAP", market_type="crypto"),
+    SearchResultModel(symbol="ETH-USDT", name="ETH/USDT Spot", exchange="OKX", quote_type="SPOT", market_type="crypto"),
+    SearchResultModel(symbol="SOL-USDT-SWAP", name="SOL/USDT Perpetual Swap", exchange="OKX", quote_type="SWAP", market_type="crypto"),
+    SearchResultModel(symbol="SOL-USDT", name="SOL/USDT Spot", exchange="OKX", quote_type="SPOT", market_type="crypto"),
+    SearchResultModel(symbol="DOGE-USDT-SWAP", name="DOGE/USDT Perpetual Swap", exchange="OKX", quote_type="SWAP", market_type="crypto"),
+    SearchResultModel(symbol="XRP-USDT-SWAP", name="XRP/USDT Perpetual Swap", exchange="OKX", quote_type="SWAP", market_type="crypto"),
 ]
 
 
@@ -62,7 +62,7 @@ def parse_okx_candles(
     interval: str,
     is_swap: bool,
 ) -> list[BarModel]:
-    """解析 OKX /candles 或 /history-candles 响应行并按 ts 去重升序规整。"""
+    """Parse OKX /candles or /history-candles rows, deduplicated and sorted ascending by timestamp."""
     if not rows:
         return []
     sym = symbol.strip().upper()
@@ -98,7 +98,7 @@ def parse_okx_candles(
 
 
 class OkxProvider(MarketDataProvider):
-    """基于 OKX v5 公开行情接口的加密货币现货与永续合约适配器。"""
+    """Crypto spot and perpetual swap provider backed by OKX v5 public market endpoints."""
 
     def __init__(self, base_url: str | None = None, max_concurrency: int = 6) -> None:
         self.base_url = (base_url or settings.openview_okx_base_url).rstrip("/")
@@ -113,8 +113,8 @@ class OkxProvider(MarketDataProvider):
             resp.raise_for_status()
             payload = resp.json()
         if not isinstance(payload, dict) or str(payload.get("code", "0")) != "0":
-            msg = payload.get("msg", "OKX API 错误") if isinstance(payload, dict) else "OKX 响应格式无效"
-            raise RuntimeError(f"OKX 请求失败 ({path}): {msg}")
+            msg = payload.get("msg", "OKX API error") if isinstance(payload, dict) else "Invalid OKX response format"
+            raise RuntimeError(f"OKX request failed ({path}): {msg}")
         data = payload.get("data")
         return data if isinstance(data, list) else []
 
@@ -166,7 +166,7 @@ class OkxProvider(MarketDataProvider):
         base_iv = spec[0] if spec else interval
         okx_bar = _OKX_NATIVE_BAR_MAP.get(base_iv)
         if not okx_bar:
-            raise ValueError(f"不支持的 OKX K线周期: {interval}")
+            raise ValueError(f"Unsupported OKX bar interval: {interval}")
 
         if _history_pages is not None:
             pages = _history_pages
@@ -190,7 +190,7 @@ class OkxProvider(MarketDataProvider):
         *,
         max_pages: int = 35,
     ) -> list[BarModel]:
-        """按起止时间向欧易分页拉取历史 K 线，支持多页翻页与限频重试。"""
+        """Fetch paginated historical bars from OKX for a timestamp range with rate-limit retry."""
         sym = symbol.strip().upper()
         inst_id = to_okx_inst_id(sym)
         is_swap = is_crypto_swap_symbol(sym)
@@ -198,7 +198,7 @@ class OkxProvider(MarketDataProvider):
         base_iv = spec[0] if spec else interval
         okx_bar = _OKX_NATIVE_BAR_MAP.get(base_iv)
         if not okx_bar:
-            raise ValueError(f"不支持的 OKX K线周期: {interval}")
+            raise ValueError(f"Unsupported OKX bar interval: {interval}")
 
         base_step_sec = max(60, interval_to_seconds(base_iv))
         now_ts = int(time.time())
@@ -267,11 +267,11 @@ class OkxProvider(MarketDataProvider):
         inst_id = to_okx_inst_id(sym)
         rows = await self._get_data("/api/v5/market/ticker", {"instId": inst_id})
         if not rows or not isinstance(rows[0], dict):
-            raise RuntimeError(f"未获取到 OKX 报价: {inst_id}")
+            raise RuntimeError(f"No OKX quote returned for {inst_id}")
         item = rows[0]
         price = clean_float(item.get("last"))
         if price is None or price <= 0:
-            raise RuntimeError(f"OKX 最新价无效: {inst_id}")
+            raise RuntimeError(f"Invalid OKX last price for {inst_id}")
         prev_close = clean_float(item.get("open24h"))
         change = (price - prev_close) if (prev_close and prev_close > 0) else None
         change_pct = ((change / prev_close) * 100.0) if (change is not None and prev_close) else None
@@ -288,7 +288,7 @@ class OkxProvider(MarketDataProvider):
             change_percent=change_pct,
             market_type="crypto",
             session="24x7",
-            session_label="7×24",
+            session_label="24/7",
             currency=_extract_quote_currency(inst_id),
             updated_at=updated_at,
         )
@@ -312,7 +312,7 @@ class OkxProvider(MarketDataProvider):
                 results.append(
                     SearchResultModel(
                         symbol=inst_id,
-                        name=f"{parts[0]}/{parts[1]} 永续合约",
+                        name=f"{parts[0]}/{parts[1]} Perpetual Swap",
                         exchange="OKX",
                         quote_type="SWAP",
                         market_type="crypto",
@@ -330,7 +330,7 @@ class OkxProvider(MarketDataProvider):
                 results.append(
                     SearchResultModel(
                         symbol=inst_id,
-                        name=f"{base or inst_id}/{quote} 现货",
+                        name=f"{base or inst_id}/{quote} Spot",
                         exchange="OKX",
                         quote_type="SPOT",
                         market_type="crypto",
@@ -359,8 +359,8 @@ class OkxProvider(MarketDataProvider):
         ]
         if not matches and q.isalpha() and len(q) <= 10:
             matches = [
-                SearchResultModel(symbol=f"{q}-USDT-SWAP", name=f"{q}/USDT 永续合约", exchange="OKX", quote_type="SWAP", market_type="crypto"),
-                SearchResultModel(symbol=f"{q}-USDT", name=f"{q}/USDT 现货", exchange="OKX", quote_type="SPOT", market_type="crypto"),
+                SearchResultModel(symbol=f"{q}-USDT-SWAP", name=f"{q}/USDT Perpetual Swap", exchange="OKX", quote_type="SWAP", market_type="crypto"),
+                SearchResultModel(symbol=f"{q}-USDT", name=f"{q}/USDT Spot", exchange="OKX", quote_type="SPOT", market_type="crypto"),
             ]
 
         def _score(item: SearchResultModel) -> tuple[int, int, int, str]:
@@ -434,10 +434,10 @@ class OkxProvider(MarketDataProvider):
 
         summary = {
             "symbol": sym,
-            "name": f"{base}/{quote_ccy} {'永续合约' if is_swap else '现货'}（OKX）",
+            "name": f"{base}/{quote_ccy} {'Perpetual Swap' if is_swap else 'Spot'} (OKX)",
             "exchange": "OKX",
-            "sector": "加密货币",
-            "industry": "永续合约 (SWAP)" if is_swap else "现货 (SPOT)",
+            "sector": "Crypto",
+            "industry": "Perpetual Swap (SWAP)" if is_swap else "Spot (SPOT)",
             "currency": quote_ccy,
             "price": price,
             "prev_close": prev_close,
@@ -460,7 +460,7 @@ class OkxProvider(MarketDataProvider):
             "volume_24h_usd": vol_usd,
             "market_type": "crypto",
             "session": "24x7",
-            "session_label": "7×24",
+            "session_label": "24/7",
         }
         self._summary_cache.set(sym, summary)
         return summary

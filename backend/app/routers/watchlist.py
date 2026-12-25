@@ -1,4 +1,4 @@
-"""自选股列表增删改排序及分组/旗标管理路由。"""
+"""Watchlist CRUD, reordering, group, and flag management routes."""
 
 import time
 import uuid
@@ -64,7 +64,7 @@ def list_watchlist_groups(request: Request):
 def create_watchlist_group(request: Request, payload: WatchlistGroupCreateRequest):
     gid, now_ts, name = f"grp-{uuid.uuid4().hex[:8]}", int(time.time()), payload.name.strip()
     if not name:
-        raise HTTPException(status_code=400, detail="分组名称不能为空")
+        raise HTTPException(status_code=400, detail="Group name cannot be empty")
     with get_db(request.app.state.db_path, write=True) as conn:
         max_row = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM watchlist_groups").fetchone()
         next_order = int(max_row["m"]) + 1 if max_row else 1
@@ -76,11 +76,11 @@ def create_watchlist_group(request: Request, payload: WatchlistGroupCreateReques
 def update_watchlist_group(request: Request, group_id: str, payload: WatchlistGroupUpdateRequest):
     name = payload.name.strip()
     if not name:
-        raise HTTPException(status_code=400, detail="分组名称不能为空")
+        raise HTTPException(status_code=400, detail="Group name cannot be empty")
     with get_db(request.app.state.db_path, write=True) as conn:
         row = conn.execute("SELECT sort_order, created_at FROM watchlist_groups WHERE id = ?", (group_id,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail=f"分组 {group_id} 不存在")
+            raise HTTPException(status_code=404, detail=f"Group {group_id} not found")
         conn.execute("UPDATE watchlist_groups SET name = ? WHERE id = ?", (name, group_id))
     return WatchlistGroupModel(id=group_id, name=name, sort_order=int(row["sort_order"]), created_at=int(row["created_at"]))
 
@@ -88,12 +88,12 @@ def update_watchlist_group(request: Request, group_id: str, payload: WatchlistGr
 @router.delete("/groups/{group_id}")
 def delete_watchlist_group(request: Request, group_id: str):
     if group_id == "default":
-        raise HTTPException(status_code=400, detail="默认自选分组不可删除")
+        raise HTTPException(status_code=400, detail="Default watchlist group cannot be deleted")
     with get_db(request.app.state.db_path, write=True) as conn:
         conn.execute("UPDATE watchlist SET group_id = 'default' WHERE group_id = ?", (group_id,))
         cur = conn.execute("DELETE FROM watchlist_groups WHERE id = ?", (group_id,))
         if cur.rowcount == 0:
-            raise HTTPException(status_code=404, detail=f"分组 {group_id} 不存在")
+            raise HTTPException(status_code=404, detail=f"Group {group_id} not found")
     return {"deleted": group_id}
 
 
@@ -118,12 +118,12 @@ def add_watchlist_item(request: Request, payload: WatchlistCreateRequest):
         grp_row = conn.execute("SELECT id, name FROM watchlist_groups WHERE id = ?", (grp_id,)).fetchone()
         if not grp_row:
             grp_id = "default"
-        if raw_cat and raw_cat != "自选":
+        if raw_cat and raw_cat not in ("Watchlist", "自选"):
             category = raw_cat
         elif grp_id != "default" and grp_row:
             category = str(grp_row["name"])
         else:
-            category = CATEGORY_BY_MARKET.get(detect_market_type(sym), "美股/ETF")
+            category = CATEGORY_BY_MARKET.get(detect_market_type(sym), "US Stocks / ETF")
         existing = conn.execute("SELECT sort_order, added_at FROM watchlist WHERE symbol = ?", (sym,)).fetchone()
         if existing:
             sort_order, added_at = int(existing["sort_order"]), int(existing["added_at"])
@@ -155,16 +155,16 @@ def update_watchlist_item(request: Request, symbol: str, payload: WatchlistUpdat
     with get_db(request.app.state.db_path, write=True) as conn:
         row = conn.execute("SELECT * FROM watchlist WHERE symbol = ?", (sym,)).fetchone()
         if not row:
-            raise HTTPException(status_code=404, detail=f"自选标的 {sym} 不存在")
+            raise HTTPException(status_code=404, detail=f"Watchlist symbol {sym} not found")
         cur = _row_to_item(row)
         new_gid, new_cat = cur.group_id, cur.category
         if "group_id" in fields and payload.group_id is not None:
             cand = payload.group_id.strip() or "default"
             grp = conn.execute("SELECT id, name FROM watchlist_groups WHERE id = ?", (cand,)).fetchone()
             if not grp:
-                raise HTTPException(status_code=404, detail=f"分组 {cand} 不存在")
+                raise HTTPException(status_code=404, detail=f"Group {cand} not found")
             new_gid = cand
-            new_cat = CATEGORY_BY_MARKET.get(detect_market_type(sym), "美股/ETF") if cand == "default" else str(grp["name"])
+            new_cat = CATEGORY_BY_MARKET.get(detect_market_type(sym), "US Stocks / ETF") if cand == "default" else str(grp["name"])
         new_flag = (None if not payload.flag_color else payload.flag_color) if "flag_color" in fields else cur.flag_color
         conn.execute("UPDATE watchlist SET group_id = ?, category = ?, flag_color = ? WHERE symbol = ?", (new_gid, new_cat, new_flag, sym))
     return cur.model_copy(update={"group_id": new_gid, "category": new_cat, "flag_color": new_flag})
@@ -175,7 +175,7 @@ def delete_watchlist_item(request: Request, symbol: str):
     sym = symbol.strip().upper()
     with get_db(request.app.state.db_path, write=True) as conn:
         if conn.execute("DELETE FROM watchlist WHERE symbol = ?", (sym,)).rowcount == 0:
-            raise HTTPException(status_code=404, detail=f"自选标的 {sym} 不存在")
+            raise HTTPException(status_code=404, detail=f"Watchlist symbol {sym} not found")
     if (streamer := getattr(request.app.state, "streamer", None)) is not None and streamer.record_watchlist:
         streamer.reload_watchlist_symbols()
     return {"deleted": sym}

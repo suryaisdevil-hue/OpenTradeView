@@ -37,7 +37,7 @@ export function ModalShell({
             <button
               type="button"
               onClick={onClose}
-              aria-label="关闭"
+              aria-label="Close"
               className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -73,7 +73,7 @@ export function PanelHeader({
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label="Close"
             className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />

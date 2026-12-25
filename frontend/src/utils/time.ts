@@ -19,16 +19,16 @@ export function formatUnixTime(tsSec: number, timezone: TimezoneMode, withDate =
         second: "2-digit",
         hourCycle: "h23",
       };
-  return new Intl.DateTimeFormat("zh-CN", opts).format(date);
+  return new Intl.DateTimeFormat("en-US", opts).format(date);
 }
 
 export function formatAxisTickMark(tsSec: number, timezone: TimezoneMode, tickMarkType: number): string {
   const date = new Date(tsSec * 1000);
   const tz = timezone === "local" ? undefined : timezone;
-  if (tickMarkType === 0) return new Intl.DateTimeFormat("zh-CN", { timeZone: tz, year: "numeric" }).format(date);
-  if (tickMarkType === 1) return new Intl.DateTimeFormat("zh-CN", { timeZone: tz, year: "2-digit", month: "2-digit" }).format(date);
-  if (tickMarkType === 2) return new Intl.DateTimeFormat("zh-CN", { timeZone: tz, month: "2-digit", day: "2-digit" }).format(date);
-  return new Intl.DateTimeFormat("zh-CN", {
+  if (tickMarkType === 0) return new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" }).format(date);
+  if (tickMarkType === 1) return new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "2-digit", month: "2-digit" }).format(date);
+  if (tickMarkType === 2) return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "2-digit", day: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat("en-US", {
     timeZone: tz,
     hour: "2-digit",
     minute: "2-digit",
@@ -55,7 +55,7 @@ export function isVolumeUnavailable(
 export function formatBarVolume(
   bar: { volume: number; session?: string | null } | null | undefined
 ): string {
-  return isVolumeUnavailable(bar) ? "无数据" : formatVolume(bar?.volume);
+  return isVolumeUnavailable(bar) ? "N/A" : formatVolume(bar?.volume);
 }
 
 export function formatVolume(vol: number | null | undefined): string {
@@ -83,7 +83,7 @@ const INTERVAL_SECONDS: Record<string, number> = {
 };
 
 /**
- * 计算当前时间距离本根 K 线周期收盘还剩的倒计时字符串（如 02:41 或 01:15:08）。
+ * Computes the remaining countdown string until the current bar closes (e.g., 02:41 or 01:15:08).
  */
 export function computeBarCountdown(interval: string, nowMs = Date.now()): string | null {
   const stepSec = INTERVAL_SECONDS[interval];

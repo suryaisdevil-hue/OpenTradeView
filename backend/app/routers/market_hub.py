@@ -1,4 +1,4 @@
-"""市场全景与大盘云图路由（筛选器、日历、聚合新闻、Treemap 云图与预设管理）。"""
+"""Market overview and heatmap routes (screener, calendar, aggregated news, treemap heatmap, and presets)."""
 
 from typing import Literal
 
@@ -142,7 +142,7 @@ def list_heatmap_presets(request: Request):
 def create_heatmap_preset(request: Request, payload: HeatmapPresetCreateRequest):
     hub = request.app.state.market_hub
     if not payload.name.strip():
-        raise HTTPException(status_code=400, detail="云图名称不能为空")
+        raise HTTPException(status_code=400, detail="Heatmap preset name cannot be empty")
     return hub.create_heatmap_preset(payload.name, payload.symbols)
 
 
@@ -151,7 +151,7 @@ def update_heatmap_preset(request: Request, preset_id: str, payload: HeatmapPres
     hub = request.app.state.market_hub
     updated = hub.update_heatmap_preset(preset_id, name=payload.name, symbols=payload.symbols)
     if not updated:
-        raise HTTPException(status_code=404, detail="自定义云图不存在")
+        raise HTTPException(status_code=404, detail="Custom heatmap preset not found")
     return updated
 
 
@@ -159,5 +159,5 @@ def update_heatmap_preset(request: Request, preset_id: str, payload: HeatmapPres
 def delete_heatmap_preset(request: Request, preset_id: str):
     hub = request.app.state.market_hub
     if not hub.delete_heatmap_preset(preset_id):
-        raise HTTPException(status_code=404, detail="自定义云图不存在")
+        raise HTTPException(status_code=404, detail="Custom heatmap preset not found")
     return {"deleted": preset_id}

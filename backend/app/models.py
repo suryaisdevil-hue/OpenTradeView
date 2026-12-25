@@ -1,4 +1,4 @@
-"""Pydantic 数据模型定义（基于继承与共享类型收口重复字段）。"""
+"""Pydantic data models (shared base classes and field definitions)."""
 
 from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, model_validator
@@ -42,7 +42,7 @@ class BarsResponse(BaseModel):
 class QuoteModel(BaseModel):
     symbol: str; name: str = ""; price: float | None = None; prev_close: float | None = None
     change: float | None = None; change_percent: float | None = None
-    market_type: str = "us_equity"; session: str = "regular"; session_label: str = "盘中"
+    market_type: str = "us_equity"; session: str = "regular"; session_label: str = "Regular"
     currency: str = "USD"; updated_at: int = 0
 
 
@@ -51,13 +51,13 @@ class SearchResultModel(BaseModel):
 
 
 class WatchlistItemModel(BaseModel):
-    symbol: str; name: str; category: str = "美股/ETF"; sort_order: int = 0; added_at: int = 0
+    symbol: str; name: str; category: str = "US Stocks / ETF"; sort_order: int = 0; added_at: int = 0
     group_id: str = "default"; flag_color: FlagColor | None = None
 
 
 class WatchlistCreateRequest(BaseModel):
     symbol: SymbolStr; name: str = Field(default="", max_length=120)
-    category: str = Field(default="自选", max_length=40); group_id: str = Field(default="default", max_length=40)
+    category: str = Field(default="Watchlist", max_length=40); group_id: str = Field(default="default", max_length=40)
     flag_color: FlagColor | None = None
 
 
@@ -240,7 +240,7 @@ class AlertLogModel(BaseModel):
 
 
 class FeishuTestRequest(BaseModel):
-    webhook_url: str = ""; secret: str = ""; message: str = "OpenView 告警通道连通性测试通知"
+    webhook_url: str = ""; secret: str = ""; message: str = "OpenView alert channel connectivity test"
 
 
 class IndicatorTemplateCreateRequest(BaseModel):
@@ -346,7 +346,7 @@ class HeatmapSectorModel(BaseModel):
 class HeatmapResponse(BaseModel):
     preset_id: str; preset_name: str; kind: str; updated_at: int
     total_items: int; sectors: list[HeatmapSectorModel]
-    session: str = "regular"; session_label: str = "盘中"; session_mode: Literal["eth", "rth"] = "eth"
+    session: str = "regular"; session_label: str = "Regular"; session_mode: Literal["eth", "rth"] = "eth"
 
 
 class HeatmapSparklineItemModel(BaseModel):
@@ -387,7 +387,7 @@ class MarketOverviewResponse(BaseModel):
     indices: list[MarketIndexCardModel]
     breadth: MarketBreadthModel
     session: str = "regular"
-    session_label: str = "盘中"
+    session_label: str = "Regular"
     session_mode: Literal["eth", "rth"] = "eth"
 
 
@@ -614,7 +614,7 @@ class QuantBacktestRequest(BaseModel):
     @model_validator(mode="after")
     def _validate_time_range(self) -> "QuantBacktestRequest":
         if self.start_time is not None and self.end_time is not None and self.end_time <= self.start_time:
-            raise ValueError("回测结束时间必须晚于开始时间")
+            raise ValueError("Backtest end time must be later than start time")
         return self
 
 

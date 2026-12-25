@@ -1,4 +1,4 @@
-"""Python 策略回测引擎（隔离 Worker 进程 + AST/代理双层沙箱 + 极值保留降采样）。"""
+"""Python strategy backtest engine (isolated worker process, AST/proxy dual sandbox, min-max downsampling)."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ _MODULE_MAP = {"pandas": _SAFE_PD, "numpy": _SAFE_NP, "math": _SAFE_MATH, "backt
 
 
 def seed_default_scripts(db_path: str | None = None) -> None:
-    """当 scripts 表为空时写入默认 Pine / Python 策略模板。"""
+    """Seed default Pine / Python strategy templates when the scripts table is empty."""
     with get_db(db_path) as conn:
         if (row := conn.execute("SELECT COUNT(*) AS cnt FROM scripts").fetchone()) and row["cnt"] > 0:
             return
@@ -90,24 +90,24 @@ def _validate_strategy_ast(code: str) -> None:
     try:
         tree = ast.parse(code)
     except SyntaxError as exc:
-        raise ValueError(f"策略语法错误: {exc}") from exc
+        raise ValueError(f"Strategy syntax error: {exc}") from exc
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name not in ALLOWED_MODULES:
-                    raise ValueError(f"受限沙箱禁止导入模块: {alias.name}")
+                    raise ValueError(f"Sandbox forbids importing module: {alias.name}")
         elif isinstance(node, ast.ImportFrom) and (node.module or "") not in ALLOWED_MODULES:
-            raise ValueError(f"受限沙箱禁止从模块导入: {node.module or ''}")
+            raise ValueError(f"Sandbox forbids importing from module: {node.module or ''}")
         elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
-            raise ValueError(f"受限沙箱禁止调用标识符: {node.id}")
+            raise ValueError(f"Sandbox forbids calling identifier: {node.id}")
         elif isinstance(node, ast.Attribute) and (node.attr.startswith("__") or node.attr in FORBIDDEN_ATTRS):
-            raise ValueError(f"受限沙箱禁止访问受限属性: {node.attr}")
+            raise ValueError(f"Sandbox forbids accessing attribute: {node.attr}")
 
 
 def _safe_import(name: str, globals_: Any = None, locals_: Any = None, fromlist: Any = (), level: int = 0) -> Any:
     if (mod := _MODULE_MAP.get(name)) is not None:
         return mod
-    raise ImportError(f"沙箱禁止导入模块: {name}")
+    raise ImportError(f"Sandbox forbids importing module: {name}")
 
 
 def _compile_strategy_class(code: str) -> type[Strategy]:
@@ -117,7 +117,7 @@ def _compile_strategy_class(code: str) -> type[Strategy]:
     exec(compile(code, "<openview_strategy>", "exec"), ns, ns)
     candidates = [obj for obj in ns.values() if isinstance(obj, type) and issubclass(obj, Strategy) and obj is not Strategy]
     if not candidates:
-        raise ValueError("策略代码中必须定义一个继承自 Strategy 的策略类")
+        raise ValueError("Strategy code must define a class inheriting from Strategy")
     return candidates[-1]
 
 
@@ -157,7 +157,7 @@ def _run_backtest_core(payload: dict[str, Any]) -> dict[str, Any]:
     df = df[~df.index.duplicated(keep="last")].sort_index()
     df = df[(df["Open"] > 0) & (df["High"] > 0) & (df["Low"] > 0) & (df["Close"] > 0)]
     if len(df) < 20:
-        raise ValueError("有效正向价格 K 线不足 20 根，无法回测")
+        raise ValueError("Fewer than 20 valid positive-price bars available for backtest")
     bt = Backtest(df, strategy_cls, cash=initial_cash, commission=max(0.0, payload["commission"] + max(0.0, payload["slippage_bps"]) / 10000.0), trade_on_close=False, finalize_trades=True)
     allowed_keys = {k for k, v in strategy_cls.__dict__.items() if not k.startswith("_") and isinstance(v, (int, float, bool, str))}
     stats = bt.run(**{k: v for k, v in (payload["params"] or {}).items() if k in allowed_keys and isinstance(v, (int, float, bool, str))})
@@ -227,7 +227,7 @@ def _execute_in_isolated_worker(payload: dict[str, Any], timeout_sec: float = 15
         _WORKER_CONN.send(payload)
         if not _WORKER_CONN.poll(timeout_sec):
             _shutdown_worker()
-            raise ValueError(f"策略回测执行超时（>{timeout_sec:.0f}s），已强制终止隔离进程")
+            raise ValueError(f"Backtest execution timed out (>{timeout_sec:.0f}s); isolated worker terminated")
         status, body = _WORKER_CONN.recv()
         if status == "value_error":
             raise ValueError(body)
@@ -241,9 +241,9 @@ def run_python_backtest(
     initial_cash: float = 100000.0, commission: float = 0.001, slippage_bps: float = 0.0,
     params: dict[str, Any] | None = None, timeout_sec: float = 15.0,
 ) -> BacktestRunModel:
-    """在隔离 Worker 进程中执行 Python Backtesting.py 策略回测（带 AST 检查与硬超时）。"""
+    """Execute a Python Backtesting.py strategy in an isolated worker process with AST validation and hard timeout."""
     if len(bars) < 20:
-        raise ValueError(f"K 线数量不足（当前 {len(bars)} 根，回测至少需要 20 根历史 K 线）")
+        raise ValueError(f"Insufficient bars ({len(bars)} available; backtest requires at least 20 historical bars)")
     effective_code = (code or "").strip() or DEFAULT_SCRIPTS[3]["code"]
     _validate_strategy_ast(effective_code)
     payload = {"bars": [(int(b.ts), float(b.open), float(b.high), float(b.low), float(b.close), float(b.volume)) for b in bars], "code": effective_code, "initial_cash": float(initial_cash), "commission": float(commission), "slippage_bps": float(slippage_bps), "params": params or {}}

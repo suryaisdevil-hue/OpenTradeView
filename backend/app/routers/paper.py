@@ -1,4 +1,4 @@
-"""实时纸面模拟交易（Decimal 精确账本 + 资金/保证金风控 + 原子防并发反手）。"""
+"""Real-time paper trading (Decimal-exact ledger, cash/margin risk checks, atomic anti-flip protection)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ _q6 = lambda val: float(val.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP
 
 def _ensure_account(conn: Any, account_id: str = DEFAULT_ACCOUNT_ID):
     if (row := conn.execute("SELECT * FROM paper_accounts WHERE id = ?", (account_id,)).fetchone()) is None:
-        conn.execute("INSERT INTO paper_accounts (id, name, initial_cash, cash, updated_at) VALUES (?, ?, ?, ?, ?)", (account_id, "默认模拟账户", 100000.0, 100000.0, int(time.time())))
+        conn.execute("INSERT INTO paper_accounts (id, name, initial_cash, cash, updated_at) VALUES (?, ?, ?, ?, ?)", (account_id, "Default Paper Account", 100000.0, 100000.0, int(time.time())))
         row = conn.execute("SELECT * FROM paper_accounts WHERE id = ?", (account_id,)).fetchone()
     return row
 
@@ -32,9 +32,9 @@ def _ensure_account(conn: Any, account_id: str = DEFAULT_ACCOUNT_ID):
 def _validate_sl_tp(side_or_pos: str, ref_price: float, sl: float | None, tp: float | None) -> None:
     is_long = side_or_pos in ("buy", "long")
     if sl is not None and ((is_long and sl >= ref_price) or (not is_long and sl <= ref_price)):
-        raise HTTPException(status_code=400, detail="多头止损价必须低于入场/参考价" if is_long else "空头止损价必须高于入场/参考价")
+        raise HTTPException(status_code=400, detail="Long stop-loss must be below entry/reference price" if is_long else "Short stop-loss must be above entry/reference price")
     if tp is not None and ((is_long and tp <= ref_price) or (not is_long and tp >= ref_price)):
-        raise HTTPException(status_code=400, detail="多头止盈价必须高于入场/参考价" if is_long else "空头止盈价必须低于入场/参考价")
+        raise HTTPException(status_code=400, detail="Long take-profit must be above entry/reference price" if is_long else "Short take-profit must be below entry/reference price")
 
 
 def _record_order(
@@ -73,11 +73,11 @@ async def _resolve_market_price(request: Request, symbol: str, ref_price: float 
     for iv in ("5m", "1d"):
         if (bars := bar_store.read_cached_bars(symbol, iv, limit=1)[0]):
             return float(bars[-1].close)
-    raise HTTPException(status_code=400, detail=f"无法获取 {symbol} 当前价格，请稍后重试或传入参考价")
+    raise HTTPException(status_code=400, detail=f"Unable to fetch current price for {symbol}. Please retry or provide reference_price.")
 
 
 def _execute_fill(conn: Any, symbol: str, side: str, qty: float, fill_price: float, stop_loss: float | None, take_profit: float | None, now_ts: int) -> float | None:
-    """Decimal 精确有符号现金账本撮合，含可用现金与保证金风控校验。"""
+    """Match fills against a Decimal-exact signed cash ledger with cash and margin checks."""
     cash = _d(_ensure_account(conn, DEFAULT_ACCOUNT_ID)["cash"])
     d_price = _d(fill_price)
     signed_order_qty = _d(qty) if side == "buy" else -_d(qty)
@@ -89,12 +89,12 @@ def _execute_fill(conn: Any, symbol: str, side: str, qty: float, fill_price: flo
 
     if not (abs(next_signed) < abs(cur_signed) and (cur_signed * next_signed >= 0)):
         if next_signed > 0 and next_cash < Decimal("0"):
-            raise HTTPException(status_code=400, detail="可用现金不足，无法开立或加仓多头")
+            raise HTTPException(status_code=400, detail="Insufficient cash to open or add to long position")
         if next_signed < 0:
             all_pos = conn.execute("SELECT symbol, side, qty, avg_price FROM paper_positions WHERE account_id = ?", (DEFAULT_ACCOUNT_ID,)).fetchall()
             est_equity = cash + sum(((_d(r["qty"]) if r["side"] == "long" else -_d(r["qty"])) * (d_price if r["symbol"] == symbol else _d(r["avg_price"]))) for r in all_pos)
             if est_equity <= Decimal("0") or abs(next_signed) * d_price > est_equity:
-                raise HTTPException(status_code=400, detail="账户净值/保证金不足，无法开立空头仓位")
+                raise HTTPException(status_code=400, detail="Insufficient equity/margin to open short position")
 
     realized_pnl: float | None = None
     if pos_row is None:
@@ -156,7 +156,7 @@ async def create_paper_order(request: Request, body: PaperOrderCreateRequest):
     sym, now_ts = body.symbol.strip().upper(), int(time.time())
     if body.order_type == "limit":
         if body.limit_price is None:
-            raise HTTPException(status_code=400, detail="限价单必须填写 limit_price")
+            raise HTTPException(status_code=400, detail="Limit orders require limit_price")
         _validate_sl_tp(body.side, body.limit_price, body.stop_loss, body.take_profit)
         with get_db(request.app.state.db_path, write=True) as conn:
             _ensure_account(conn)
@@ -174,9 +174,9 @@ async def create_paper_order(request: Request, body: PaperOrderCreateRequest):
 def cancel_paper_order(request: Request, order_id: str):
     with get_db(request.app.state.db_path, write=True) as conn:
         if (row := conn.execute("SELECT * FROM paper_orders WHERE id = ? AND account_id = ?", (order_id, DEFAULT_ACCOUNT_ID)).fetchone()) is None:
-            raise HTTPException(status_code=404, detail="委托单不存在")
+            raise HTTPException(status_code=404, detail="Order not found")
         if row["status"] != "pending":
-            raise HTTPException(status_code=400, detail="仅挂单中的限价委托可以撤单")
+            raise HTTPException(status_code=400, detail="Only pending limit orders can be cancelled")
         conn.execute("UPDATE paper_orders SET status = 'cancelled' WHERE id = ?", (order_id,))
         return _build_snapshot(conn)
 
@@ -186,12 +186,12 @@ async def close_paper_position(request: Request, symbol: str, body: PaperCloseRe
     sym = symbol.strip().upper()
     with get_db(request.app.state.db_path) as conn:
         if conn.execute("SELECT id FROM paper_positions WHERE account_id = ? AND symbol = ?", (DEFAULT_ACCOUNT_ID, sym)).fetchone() is None:
-            raise HTTPException(status_code=404, detail=f"{sym} 当前无模拟持仓")
+            raise HTTPException(status_code=404, detail=f"No open paper position for {sym}")
     fill_price = await _resolve_market_price(request, sym, body.reference_price if body else None)
     now_ts = int(time.time())
     with get_db(request.app.state.db_path, write=True) as conn:
         if (pos := conn.execute("SELECT * FROM paper_positions WHERE account_id = ? AND symbol = ?", (DEFAULT_ACCOUNT_ID, sym)).fetchone()) is None:
-            raise HTTPException(status_code=404, detail=f"{sym} 持仓已被平仓")
+            raise HTTPException(status_code=404, detail=f"Paper position for {sym} has already been closed")
         close_side, qty = ("sell" if pos["side"] == "long" else "buy"), float(pos["qty"])
         realized = _execute_fill(conn, sym, close_side, qty, fill_price, None, None, now_ts)
         _record_order(conn, symbol=sym, side=close_side, order_type="market", qty=qty, status="filled", now_ts=now_ts, filled_price=fill_price, realized_pnl=realized, filled_at=now_ts)
@@ -203,7 +203,7 @@ def update_paper_position(request: Request, symbol: str, body: PaperPositionPatc
     sym = symbol.strip().upper()
     with get_db(request.app.state.db_path, write=True) as conn:
         if (pos := conn.execute("SELECT * FROM paper_positions WHERE account_id = ? AND symbol = ?", (DEFAULT_ACCOUNT_ID, sym)).fetchone()) is None:
-            raise HTTPException(status_code=404, detail=f"{sym} 当前无模拟持仓")
+            raise HTTPException(status_code=404, detail=f"No open paper position for {sym}")
         next_sl = None if body.clear_stop_loss else (body.stop_loss if body.stop_loss is not None else pos["stop_loss"])
         next_tp = None if body.clear_take_profit else (body.take_profit if body.take_profit is not None else pos["take_profit"])
         _validate_sl_tp(pos["side"], float(pos["avg_price"]), next_sl, next_tp)
@@ -225,15 +225,15 @@ def evaluate_paper_price(request: Request, body: PaperEvaluateRequest):
                 continue
             conn.execute("UPDATE paper_orders SET status = 'filled', filled_price = ?, realized_pnl = ?, filled_at = ? WHERE id = ?", (lp, realized, now_ts, ord_row["id"]))
             just_filled_limit = True
-            events.append(f"{sym} 限价{('买' if ord_row['side']=='buy' else '卖')}单已按 {lp:.2f} 成交")
+            events.append(f"{sym} limit {ord_row['side']} filled at {lp:.2f}")
 
         if not just_filled_limit and (pos := conn.execute("SELECT * FROM paper_positions WHERE account_id = ? AND symbol = ?", (DEFAULT_ACCOUNT_ID, sym)).fetchone()) is not None:
             sl, tp = (float(pos["stop_loss"]) if pos["stop_loss"] is not None else None), (float(pos["take_profit"]) if pos["take_profit"] is not None else None)
             is_long = pos["side"] == "long"
-            reason = ("止损平多" if is_long else "止损平空") if (sl is not None and (price <= sl if is_long else price >= sl)) else (("止盈平多" if is_long else "止盈平空") if (tp is not None and (price >= tp if is_long else price <= tp)) else "")
+            reason = ("long stop-loss" if is_long else "short stop-loss") if (sl is not None and (price <= sl if is_long else price >= sl)) else (("long take-profit" if is_long else "short take-profit") if (tp is not None and (price >= tp if is_long else price <= tp)) else "")
             if reason:
                 close_side, qty = ("sell" if is_long else "buy"), float(pos["qty"])
                 realized = _execute_fill(conn, sym, close_side, qty, price, None, None, now_ts)
                 _record_order(conn, symbol=sym, side=close_side, order_type="market", qty=qty, status="filled", now_ts=now_ts, filled_price=price, realized_pnl=realized, filled_at=now_ts)
-                events.append(f"{sym} 触发{reason} @ {price:.2f} (盈亏 {realized or 0:+.2f})")
+                events.append(f"{sym} triggered {reason} @ {price:.2f} (PnL {realized or 0:+.2f})")
         return _build_snapshot(conn, events=events)

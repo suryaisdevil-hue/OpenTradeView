@@ -1,4 +1,4 @@
-"""告警规则管理、触发日志查询与飞书测试推送路由。"""
+"""Alert rule management, trigger log queries, and Feishu test push routes."""
 
 import time
 import uuid
@@ -18,7 +18,7 @@ from app.models import (
 from app.services.alert_engine import build_feishu_card, row_to_alert, send_feishu_notification
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
-_ALERT_REPO = SqliteTableRepo("alerts", not_found_msg="告警规则不存在")
+_ALERT_REPO = SqliteTableRepo("alerts", not_found_msg="Alert rule not found")
 _LOG_REPO = SqliteTableRepo("alert_logs")
 
 
@@ -58,7 +58,7 @@ def update_alert(request: Request, alert_id: str, body: AlertUpdateRequest):
     with get_db(request.app.state.db_path, write=True) as conn:
         ex = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
         if not ex:
-            raise HTTPException(status_code=404, detail="告警规则不存在")
+            raise HTTPException(status_code=404, detail="Alert rule not found")
         cur = row_to_alert(ex)
         next_status = body.status if body.status is not None else cur.status
         next_cond = body.condition if body.condition is not None else cur.condition
@@ -83,7 +83,7 @@ async def evaluate_alert_now(request: Request, alert_id: str):
     try:
         hit, log_item, detail = await request.app.state.alert_engine.evaluate_single(alert_id, ignore_cooldown=True)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail="告警规则不存在") from exc
+        raise HTTPException(status_code=404, detail="Alert rule not found") from exc
     return {"triggered": hit, "detail": detail, "log": log_item.model_dump() if log_item else None}
 
 
@@ -91,6 +91,6 @@ async def evaluate_alert_now(request: Request, alert_id: str):
 async def test_feishu_webhook(body: FeishuTestRequest):
     url = body.webhook_url.strip() or settings.feishu_webhook_url
     secret = body.secret.strip() or settings.feishu_webhook_secret
-    card = build_feishu_card("TEST", "5m", 100.0, "OpenView 飞书告警测试卡片", body.message, int(time.time()))
+    card = build_feishu_card("TEST", "5m", 100.0, "OpenView Feishu Alert Test", body.message, int(time.time()))
     ok, detail = await send_feishu_notification(url, secret, card)
     return {"ok": ok, "detail": detail}

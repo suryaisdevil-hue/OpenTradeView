@@ -17,7 +17,7 @@ function makeQuote(symbol: string, change: number | null, change_percent: number
     change_percent,
     market_type: "us_equity",
     session: "regular",
-    session_label: "盘中",
+    session_label: "Regular",
     currency: "USD",
     updated_at: 1700000000,
   };
@@ -44,24 +44,24 @@ describe("watchlistOrder", () => {
     makeItem("SOXL", "g1", 4),
   ];
 
-  it("仅在当前分组子集内拖拽重排，其他分组相对位置完全保持不变", () => {
+  it("reorders only within the active group subset without shifting other groups", () => {
     const g1Visible = ["QQQ", "SPY", "SOXL"];
 
-    // 向上拖：把 SOXL 拖到 QQQ 前面（before）
+    // Drag up: place SOXL before QQQ
     const movedUp = moveSymbolRelative(sample, g1Visible, "SOXL", "QQQ", "before");
     expect(movedUp.map((w) => w.symbol)).toEqual(["SOXL", "NVDA", "QQQ", "TSLA", "SPY"]);
     expect(movedUp.map((w) => w.sort_order)).toEqual([0, 1, 2, 3, 4]);
 
-    // 向下拖：把 QQQ 拖到 SOXL 后面（after）
+    // Drag down: place QQQ after SOXL
     const movedDown = moveSymbolRelative(sample, g1Visible, "QQQ", "SOXL", "after");
     expect(movedDown.map((w) => w.symbol)).toEqual(["SPY", "NVDA", "SOXL", "TSLA", "QQQ"]);
 
-    // 拖到自身位置不变时直接返回原数组引用
+    // Dropping onto self returns the original array reference
     expect(moveSymbolRelative(sample, g1Visible, "QQQ", "QQQ", "before")).toBe(sample);
     expect(moveSymbolRelative(sample, g1Visible, "QQQ", "SPY", "before")).toBe(sample);
   });
 
-  it("支持置顶、上移与下移快捷步进排序并守住首尾边界", () => {
+  it("supports top, up, and down step moves respecting list boundaries", () => {
     const g1Visible = ["QQQ", "SPY", "SOXL"];
 
     const upRes = moveSymbolByStep(sample, g1Visible, "SOXL", "up");
@@ -74,24 +74,24 @@ describe("watchlistOrder", () => {
     expect(topRes.filter((w) => w.group_id === "g1").map((w) => w.symbol)).toEqual(["SOXL", "QQQ", "SPY"]);
     expect(topRes.filter((w) => w.group_id === "g2").map((w) => w.symbol)).toEqual(["NVDA", "TSLA"]);
 
-    // 首项置顶/上移与末项下移均不越界
+    // Moving first item up/top or last item down stays within bounds
     expect(moveSymbolByStep(sample, g1Visible, "QQQ", "up")).toBe(sample);
     expect(moveSymbolByStep(sample, g1Visible, "QQQ", "top")).toBe(sample);
     expect(moveSymbolByStep(sample, g1Visible, "SOXL", "down")).toBe(sample);
   });
 
-  it("子集参数异常时安全返回原数组", () => {
+  it("returns original array safely for invalid subset arguments", () => {
     expect(reorderSubsetInWatchlist(sample, ["QQQ"], ["QQQ", "SPY"])).toBe(sample);
     expect(reorderSubsetInWatchlist(sample, [], [])).toBe(sample);
   });
 
-  it("支持按涨跌幅和涨跌额升降序排序，无报价标的始终排在最后且不改原数组", () => {
+  it("sorts by % change and change amount without mutating input, placing unquoted items last", () => {
     const quotes: Record<string, Quote> = {
       QQQ: makeQuote("QQQ", 8.1, 1.21),
       NVDA: makeQuote("NVDA", -2.5, -1.5),
       SPY: makeQuote("SPY", 0.5, 0.08),
       SOXL: makeQuote("SOXL", 6.26, 14.87),
-      // TSLA 故意缺少报价
+      // TSLA intentionally lacks a quote
     };
 
     expect(sortWatchlistByQuotes(sample, quotes, "manual")).toBe(sample);
@@ -108,7 +108,7 @@ describe("watchlistOrder", () => {
     const byChgAsc = sortWatchlistByQuotes(sample, quotes, "change_asc");
     expect(byChgAsc.map((w) => w.symbol)).toEqual(["NVDA", "SPY", "SOXL", "QQQ", "TSLA"]);
 
-    // 确认未改动原数组顺序
+    // Confirm original array order is untouched
     expect(sample.map((w) => w.symbol)).toEqual(["QQQ", "NVDA", "SPY", "TSLA", "SOXL"]);
   });
 });

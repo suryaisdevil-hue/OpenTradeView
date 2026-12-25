@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Quote } from "../../types/market";
 import { buildDocumentTitle, buildRouteUrl, parseUrlToRoute } from "../urlRouter";
 
-describe("History API 网页路由工具 (urlRouter)", () => {
-  it("parseUrlToRoute 可正确解析图表面板、云图、量化控制台和特殊符号标的", () => {
+describe("History API router utilities (urlRouter)", () => {
+  it("parseUrlToRoute parses chart, heatmap, quant, and encoded ticker symbols", () => {
     expect(parseUrlToRoute("/", "")).toEqual({ hasExplicitRoute: false });
 
     expect(parseUrlToRoute("/heatmap", "?overview=1")).toEqual({
@@ -44,7 +44,7 @@ describe("History API 网页路由工具 (urlRouter)", () => {
     });
   });
 
-  it("buildRouteUrl 仅保留非默认参数并编码特殊标的", () => {
+  it("buildRouteUrl keeps only non-default params and encodes special symbols", () => {
     expect(
       buildRouteUrl({
         view: "chart",
@@ -112,7 +112,7 @@ describe("History API 网页路由工具 (urlRouter)", () => {
     ).toBe("/quant");
   });
 
-  it("buildDocumentTitle 根据视图和实时报价生成动态标签页标题", () => {
+  it("buildDocumentTitle builds dynamic tab titles from view and live quote", () => {
     expect(
       buildDocumentTitle({
         view: "heatmap",
@@ -122,7 +122,7 @@ describe("History API 网页路由工具 (urlRouter)", () => {
         overview: false,
         splitMode: "1",
       })
-    ).toBe("大盘云图 · OpenTradeView");
+    ).toBe("Market Heatmap · OpenTradeView");
 
     expect(
       buildDocumentTitle({
@@ -133,7 +133,7 @@ describe("History API 网页路由工具 (urlRouter)", () => {
         overview: false,
         splitMode: "1",
       })
-    ).toBe("量化控制台 · OpenTradeView");
+    ).toBe("Quant Console · OpenTradeView");
 
     const q: Quote = {
       symbol: "NVDA",
@@ -144,7 +144,7 @@ describe("History API 网页路由工具 (urlRouter)", () => {
       change_percent: 0.98,
       market_type: "us_equity",
       session: "regular",
-      session_label: "盘中",
+      session_label: "Regular",
       currency: "USD",
       updated_at: 1764700000,
     };

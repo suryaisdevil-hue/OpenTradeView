@@ -1,4 +1,4 @@
-"""多市场组合数据路由器：加密货币统一分流至 OKX，其余资产走 Yahoo Finance。"""
+"""Multi-market composite provider router: routes crypto to OKX, spot metals to TradingView, and others to Yahoo Finance."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ _SPOT_METAL_HINTS = ("XAU", "XAG", "XPT", "XPD", "GOLD", "SILVER", "黄金", "�
 
 
 class CompositeMarketDataProvider(MarketDataProvider):
-    """按资产类别路由请求：crypto -> OkxProvider，贵金属现货 -> TvSpotProvider，其余 -> YahooProvider。"""
+    """Route requests by asset class: crypto -> OkxProvider, spot metals -> TvSpotProvider, others -> YahooProvider."""
 
     def __init__(
         self,

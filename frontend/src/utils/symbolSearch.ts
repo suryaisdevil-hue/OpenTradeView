@@ -1,6 +1,6 @@
 import type { SearchResult } from "../types/market";
 
-/** 判断当前按键事件是否属于中文/日韩输入法（IME）组合态确认上屏操作。 */
+/** Checks whether the current key event is confirming CJK IME composition input. */
 export function isImeConfirmEvent(
   e: { keyCode?: number; nativeEvent?: { isComposing?: boolean } },
   isComposing: boolean,
@@ -16,9 +16,9 @@ export function isImeConfirmEvent(
 }
 
 /**
- * 从当前筛选结果中安全选取回车目标标的。
- * 仅当 `resolvedQuery` 与当前 `query` 一致时才允许使用列表结果，防止快速回车命中过期结果；
- * 若存在代码精确匹配项，优先返回精确匹配项。
+ * Safely picks the target symbol when pressing Enter in search.
+ * Only uses filtered results when `resolvedQuery` matches `query` to avoid stale hits,
+ * preferring an exact symbol match when present.
  */
 export function pickSearchEnterSymbol(
   query: string,

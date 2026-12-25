@@ -1,4 +1,4 @@
-"""欧易历史 K 线与资金费率后台断点续传同步服务（支持 5m 周期 1~10 年级数据入库）。"""
+"""OKX resumable background sync service for historical bars and funding rates (supports multi-year 5m data)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ _BOUNDS_META_KEY = "quant_history_bounds"
 
 
 class QuantHistorySyncService:
-    """管理欧易超长历史 K 线与 8h 资金费率的分块断点续传同步与覆盖查询。"""
+    """Manages chunked resumable sync and coverage queries for OKX historical bars and 8h funding rates."""
 
     def __init__(self, *, bar_store: BarStoreService, trader: OkxTrader, db_path: str) -> None:
         self.bar_store = bar_store
@@ -100,13 +100,13 @@ class QuantHistorySyncService:
 
     def start_sync(self, req: QuantHistorySyncRequest, normalized_symbols: list[str]) -> QuantHistorySyncStatusModel:
         if self.is_running():
-            raise ValueError("已有历史数据同步任务正在运行，请等待完成或先点击取消")
+            raise ValueError("A historical sync job is already running; wait for completion or cancel it first")
 
         now_ts = int(time.time())
         eff_end = min(int(req.end_time or now_ts), now_ts)
         eff_start = int(req.start_time)
         if eff_end <= eff_start:
-            raise ValueError("同步结束时间必须晚于开始时间")
+            raise ValueError("Sync end time must be later than start time")
 
         step_sec = max(60, interval_to_seconds(req.interval))
         est_pages_total = 0
@@ -135,7 +135,7 @@ class QuantHistorySyncService:
             pages_done=0,
             estimated_total_pages=max(1, est_pages_total),
             progress_pct=0.0,
-            message=f"开始同步 {len(normalized_symbols)} 个标的的 {req.interval} 历史数据...",
+            message=f"Starting {req.interval} history sync for {len(normalized_symbols)} symbol(s)...",
             error="",
             started_at=now_ts,
             updated_at=now_ts,
@@ -158,7 +158,7 @@ class QuantHistorySyncService:
             self._status = self._status.model_copy(
                 update={
                     "status": "cancelled",
-                    "message": "同步已取消，已拉取的数据已安全保存在本地数据库（可随时断点续传）",
+                    "message": "Sync cancelled. Fetched data is safely stored locally and can be resumed anytime.",
                     "updated_at": int(time.time()),
                 }
             )
@@ -182,14 +182,14 @@ class QuantHistorySyncService:
         seg_start: int,
         seg_end: int,
     ) -> tuple[int, bool]:
-        """分批向 OKX 拉取 [seg_start, seg_end]，每 10 页立刻落盘并更新进度；返回 (入库数, 是否触及交易所最早极限)。"""
+        """Fetch [seg_start, seg_end] from OKX in batches, flushing every 10 pages; returns (saved_count, hit_exchange_limit)."""
         inst_id = to_okx_inst_id(sym)
         is_swap = is_crypto_swap_symbol(sym)
         spec = _OKX_RESAMPLE_MAP.get(interval)
         base_iv = spec[0] if spec else interval
         okx_bar = _OKX_NATIVE_BAR_MAP.get(base_iv)
         if not okx_bar:
-            raise ValueError(f"不支持的 OKX K线周期: {interval}")
+            raise ValueError(f"Unsupported OKX bar interval: {interval}")
 
         base_step = max(60, interval_to_seconds(base_iv))
         now_ts = int(time.time())
@@ -217,7 +217,7 @@ class QuantHistorySyncService:
             batch_rows.clear()
             pages_in_batch = 0
 
-        # 尾部接近当前时间时先用 /candles 快速取 300 根
+        # When end is near now, quickly fetch latest 300 bars from /candles first
         if eff_end >= now_ts - base_step * 1200:
             candle_params: dict[str, Any] = {"instId": inst_id, "bar": okx_bar, "limit": "300"}
             if eff_end < now_ts - base_step:
@@ -237,7 +237,7 @@ class QuantHistorySyncService:
                 except (TypeError, ValueError):
                     pass
 
-        max_safety_pages = 15000  # 约 150 万根硬上限保护
+        max_safety_pages = 15000  # Safety cap (~1.5M bars)
         for _ in range(max_safety_pages):
             if self._cancel_event.is_set():
                 break
@@ -290,7 +290,7 @@ class QuantHistorySyncService:
                 self._status = self._status.model_copy(
                     update={
                         "progress_pct": round(pct, 1),
-                        "message": f"正在同步 {sym} ({interval}) · 已追溯至 {cur_dt} · 已入库 {self._status.fetched_bars} 根",
+                        "message": f"Syncing {sym} ({interval}) · back to {cur_dt} · {self._status.fetched_bars} bars saved",
                         "updated_at": int(time.time()),
                     }
                 )
@@ -316,7 +316,7 @@ class QuantHistorySyncService:
                 self._status = self._status.model_copy(
                     update={
                         "current_symbol": sym,
-                        "message": f"正在检查 {sym} ({interval}) 本地覆盖范围...",
+                        "message": f"Checking local coverage for {sym} ({interval})...",
                         "updated_at": int(time.time()),
                     }
                 )
@@ -353,7 +353,7 @@ class QuantHistorySyncService:
 
                 if include_funding and sym.endswith("-SWAP") and not self._cancel_event.is_set():
                     self._status = self._status.model_copy(
-                        update={"message": f"正在同步 {sym} 8h 资金费率历史...", "updated_at": int(time.time())}
+                        update={"message": f"Syncing 8h funding rate history for {sym}...", "updated_at": int(time.time())}
                     )
                     try:
                         rates = await self.trader.fetch_funding_rate_history("live", sym, target_start, eff_end, max_pages=120)
@@ -361,7 +361,7 @@ class QuantHistorySyncService:
                             f_cnt = await asyncio.to_thread(self.bar_store.save_funding_rates, sym, rates)
                             self._status.fetched_funding += f_cnt
                     except Exception as exc:
-                        logger.debug("同步 %s 资金费率失败: %s", sym, exc)
+                        logger.debug("Funding rate sync failed for %s: %s", sym, exc)
 
             final_status = "cancelled" if self._cancel_event.is_set() else "completed"
             self._status = self._status.model_copy(
@@ -369,9 +369,9 @@ class QuantHistorySyncService:
                     "status": final_status,
                     "progress_pct": 100.0 if final_status == "completed" else self._status.progress_pct,
                     "message": (
-                        "同步已暂停，已拉取 K 线与资金费率已保存本地（可断点续传）"
+                        "Sync paused. Fetched bars and funding rates are saved locally (resumable)."
                         if final_status == "cancelled"
-                        else f"同步完成！本次累计入库 {self._status.fetched_bars} 根 {interval} K线，{self._status.fetched_funding} 条资金费率"
+                        else f"Sync completed! Saved {self._status.fetched_bars} {interval} bars and {self._status.fetched_funding} funding records."
                     ),
                     "updated_at": int(time.time()),
                 }
@@ -380,17 +380,17 @@ class QuantHistorySyncService:
             self._status = self._status.model_copy(
                 update={
                     "status": "cancelled",
-                    "message": "同步任务已取消，已拉取数据保留在本地",
+                    "message": "Sync cancelled; fetched data retained locally.",
                     "updated_at": int(time.time()),
                 }
             )
         except Exception as exc:
-            logger.warning("历史数据同步失败: %s", exc)
+            logger.warning("Historical sync failed: %s", exc)
             self._status = self._status.model_copy(
                 update={
                     "status": "error",
                     "error": str(exc),
-                    "message": f"同步中断（已保存部分数据，可点同步断点续传）: {exc}",
+                    "message": f"Sync interrupted (partial data saved; click Sync to resume): {exc}",
                     "updated_at": int(time.time()),
                 }
             )

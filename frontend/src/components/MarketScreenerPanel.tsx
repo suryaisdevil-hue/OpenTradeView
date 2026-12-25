@@ -56,7 +56,7 @@ export function MarketScreenerPanel({ onSelectSymbol }: { onSelectSymbol?: () =>
             onClick={() => setMode("screener")}
             className={`flex-1 py-1 cursor-pointer ${mode === "screener" ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)] hover:text-[var(--tv-text)]"}`}
           >
-            行情筛选
+            Screener
           </button>
           <button
             type="button"
@@ -64,27 +64,27 @@ export function MarketScreenerPanel({ onSelectSymbol }: { onSelectSymbol?: () =>
             onClick={() => setMode("signals")}
             className={`flex-1 py-1 cursor-pointer ${mode === "signals" ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)] hover:text-[var(--tv-text)]"}`}
           >
-            A/B/C 抄底回踩
+            A/B/C Dip Signals
           </button>
         </div>
 
         <div className="flex items-center justify-between gap-1">
           <div className="flex rounded border border-[var(--tv-border)] overflow-hidden text-[11px]">
-            {([["sp_core", "核心池"], ["watchlist", "自选池"], ["all", "全市场"]] as const).map(([id, lbl]) => (
+            {([["sp_core", "Core"], ["watchlist", "Watchlist"], ["all", "All"]] as const).map(([id, lbl]) => (
               <button key={id} onClick={() => { setSector("all"); setPool(id); }} className={`px-2 py-1 cursor-pointer ${pool === id ? "bg-[var(--tv-accent)] text-white font-medium" : "text-[var(--tv-text-muted)] hover:text-[var(--tv-text)]"}`}>{lbl}</button>
             ))}
           </div>
-          <button onClick={() => void load(true)} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="刷新筛选器数据"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
+          <button onClick={() => void load(true)} className="p-1 rounded hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text-muted)] cursor-pointer" title="Refresh screener data"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[var(--tv-accent)]" : ""}`} /></button>
         </div>
 
         <div className="flex items-center gap-1">
           <div className="relative flex-1">
             <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-[var(--tv-text-muted)]" />
-            <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="筛选代码/名称..." className="w-full pl-6 pr-2 py-1 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[11px] text-[var(--tv-text)] outline-none focus:border-[var(--tv-accent)]" />
+            <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Filter symbol / name..." className="w-full pl-6 pr-2 py-1 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[11px] text-[var(--tv-text)] outline-none focus:border-[var(--tv-accent)]" />
           </div>
           {mode === "screener" ? (
             <select value={sector} onChange={(e) => setSector(e.target.value)} className="px-1.5 py-1 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[11px] text-[var(--tv-text)]">
-              {sectors.map((s) => <option key={s} value={s}>{s === "all" ? "全板块" : s}</option>)}
+              {sectors.map((s) => <option key={s} value={s}>{s === "all" ? "All Sectors" : s}</option>)}
             </select>
           ) : (
             <span className="px-2 py-1 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] font-mono text-[10px] text-[var(--tv-text-muted)] shrink-0">
@@ -96,16 +96,16 @@ export function MarketScreenerPanel({ onSelectSymbol }: { onSelectSymbol?: () =>
         {mode === "screener" ? (
           <div className="flex items-center justify-between gap-1 text-[11px]">
             <div className="flex items-center gap-1">
-              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="筛选器排序字段" className="px-1.5 py-0.5 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[var(--tv-text)]">
-                <option value="change_percent">涨跌幅</option><option value="amplitude_pct">振幅</option><option value="market_cap">总市值</option>
-                <option value="dollar_volume">成交额</option><option value="pe_ratio">市盈率 PE</option><option value="rsi14">RSI(14)</option>
+              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Screener sort field" className="px-1.5 py-0.5 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[var(--tv-text)]">
+                <option value="change_percent">Chg %</option><option value="amplitude_pct">Range %</option><option value="market_cap">Market Cap</option>
+                <option value="dollar_volume">Dollar Vol</option><option value="pe_ratio">P/E Ratio</option><option value="rsi14">RSI(14)</option>
               </select>
-              <button onClick={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))} className="p-1 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer" title={order === "desc" ? "降序" : "升序"}>
+              <button onClick={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))} className="p-1 rounded border border-[var(--tv-border)] hover:bg-[var(--tv-panel-hover)] text-[var(--tv-text)] cursor-pointer" title={order === "desc" ? "Descending" : "Ascending"}>
                 {order === "desc" ? <ArrowDown className="w-3 h-3" /> : <ArrowUp className="w-3 h-3" />}
               </button>
             </div>
-            <select value={rsiFilter} onChange={(e) => setRsiFilter(e.target.value as "all" | "overbought" | "oversold")} aria-label="RSI 筛选" className="px-1.5 py-0.5 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[var(--tv-text)]">
-              <option value="all">RSI 全部</option><option value="overbought">超买 (≥70)</option><option value="oversold">超卖 (≤30)</option>
+            <select value={rsiFilter} onChange={(e) => setRsiFilter(e.target.value as "all" | "overbought" | "oversold")} aria-label="RSI filter" className="px-1.5 py-0.5 rounded border border-[var(--tv-border)] bg-[var(--tv-bg)] text-[var(--tv-text)]">
+              <option value="all">RSI All</option><option value="overbought">Overbought (≥70)</option><option value="oversold">Oversold (≤30)</option>
             </select>
           </div>
         ) : (
@@ -113,12 +113,12 @@ export function MarketScreenerPanel({ onSelectSymbol }: { onSelectSymbol?: () =>
             <div className="flex rounded border border-[var(--tv-border)] overflow-hidden">
               {(["all", "A", "B", "C"] as const).map((g) => (
                 <button key={g} onClick={() => setSigGrade(g)} className={`px-2 py-0.5 cursor-pointer ${sigGrade === g ? "bg-[var(--tv-accent)] text-white font-semibold" : "text-[var(--tv-text-muted)]"}`}>
-                  {g === "all" ? "全档" : `${g}级`}
+                  {g === "all" ? "All" : `${g}`}
                 </button>
               ))}
             </div>
             <div className="flex rounded border border-[var(--tv-border)] overflow-hidden">
-              {([["all", "双侧"], ["left", "左侧抄底"], ["right", "右侧走强"]] as const).map(([sd, lbl]) => (
+              {([["all", "Both"], ["left", "Left Dip"], ["right", "Right Trend"]] as const).map(([sd, lbl]) => (
                 <button key={sd} onClick={() => setSigSide(sd)} className={`px-1.5 py-0.5 cursor-pointer ${sigSide === sd ? "bg-[#0ea5e9] text-white font-semibold" : "text-[var(--tv-text-muted)]"}`}>
                   {lbl}
                 </button>
@@ -130,15 +130,15 @@ export function MarketScreenerPanel({ onSelectSymbol }: { onSelectSymbol?: () =>
 
       <div className="flex-1 overflow-y-auto divide-y divide-[var(--tv-border)]/40">
         {mode === "screener" ? (
-          loading && !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">正在扫描全市场行情...</div>
-            : !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">暂无符合条件的标的</div>
+          loading && !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">Scanning market quotes...</div>
+            : !items.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">No matching symbols</div>
             : items.map((row) => {
               const pct = row.change_percent ?? null, isUp = (pct ?? 0) >= 0;
               return (
                 <button key={row.symbol} onClick={() => { setSymbol(row.symbol); onSelectSymbol?.(); }} className="w-full text-left px-2.5 py-2 hover:bg-[var(--tv-panel-hover)] cursor-pointer transition flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5"><span className="font-semibold text-[var(--tv-text)]">{row.symbol}</span><span className="text-[9px] px-1 rounded bg-[var(--tv-bg)] border border-[var(--tv-border)] text-[var(--tv-text-muted)]">{row.sector}</span></div>
-                    <div className="text-[10px] text-[var(--tv-text-muted)] truncate">市值 {fmtCap(row.market_cap)}{row.pe_ratio ? ` · PE ${row.pe_ratio.toFixed(1)}` : ""}{row.rsi14 !== null ? ` · RSI ${row.rsi14.toFixed(1)}` : ""}</div>
+                    <div className="text-[10px] text-[var(--tv-text-muted)] truncate">MCap {fmtCap(row.market_cap)}{row.pe_ratio ? ` · PE ${row.pe_ratio.toFixed(1)}` : ""}{row.rsi14 !== null ? ` · RSI ${row.rsi14.toFixed(1)}` : ""}</div>
                   </div>
                   <div className="text-right shrink-0 font-mono">
                     <div className="text-[var(--tv-text)]">{formatPrice(row.price)}</div>
@@ -148,8 +148,8 @@ export function MarketScreenerPanel({ onSelectSymbol }: { onSelectSymbol?: () =>
               );
             })
         ) : (
-          loading && !signalItems.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">正在基于均线/VCP/RS 扫描抄底回踩机会...</div>
-            : !signalItems.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">当前条件下暂无命中 A/B/C 信号的美股标的</div>
+          loading && !signalItems.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">Scanning MA / VCP / RS pullback signals...</div>
+            : !signalItems.length ? <div className="p-4 text-center text-[11px] text-[var(--tv-text-muted)]">No US equities match A/B/C signals under current filters</div>
             : signalItems.map((sig) => {
               const pct = sig.change_percent ?? null, isUp = (pct ?? 0) >= 0;
               const gradeCls = sig.grade === "A" ? "bg-[#22c55e]/20 text-[#22c55e] border-[#22c55e]/40" : sig.grade === "B" ? "bg-[#f59e0b]/20 text-[#f59e0b] border-[#f59e0b]/40" : "bg-[#38bdf8]/20 text-[#38bdf8] border-[#38bdf8]/40";

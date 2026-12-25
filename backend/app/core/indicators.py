@@ -1,4 +1,4 @@
-"""统一后端技术指标与数值规整内核（单一口径，纯标量热路径）。"""
+"""Unified backend technical indicator and numeric normalization kernels (pure scalar hot paths)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def clean_nonneg_float(val: Any) -> float | None:
 
 
 def sma_last2(values: Sequence[float], period: int) -> tuple[float, float] | None:
-    """计算倒数两根柱的 SMA 值，用于均线交叉判定（O(P) 无需分配整条数组）。"""
+    """Compute the last two SMA values for crossover detection in O(P) without array allocation."""
     p = max(1, int(period))
     n = len(values)
     if n < p + 1:
@@ -33,7 +33,7 @@ def sma_last2(values: Sequence[float], period: int) -> tuple[float, float] | Non
 
 
 def rsi_wilder_last(values: Sequence[float], period: int = 14) -> float | None:
-    """统一 Wilder RSI 末值（样本不足返回 None；横盘零波动返回 50.0）。"""
+    """Compute the latest Wilder RSI value (returns None if insufficient data, 50.0 on flat zero-volatility series)."""
     n = len(values)
     p = max(2, int(period))
     if n <= p:
@@ -69,7 +69,7 @@ def macd_last2(
     slow: int = 26,
     signal: int = 9,
 ) -> tuple[float, float, float, float] | None:
-    """返回 (prev_dif, prev_dea, cur_dif, cur_dea)，样本不足返回 None。"""
+    """Return (prev_dif, prev_dea, cur_dif, cur_dea), or None if insufficient data."""
     f = max(2, int(fast))
     s = max(f + 1, int(slow))
     sig = max(2, int(signal))

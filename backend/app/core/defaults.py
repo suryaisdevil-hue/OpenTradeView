@@ -1,4 +1,4 @@
-"""统一静态默认配置加载器。"""
+"""Static default configuration loader."""
 
 from __future__ import annotations
 

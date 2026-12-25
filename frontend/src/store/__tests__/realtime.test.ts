@@ -4,8 +4,8 @@ import * as pineRunner from "../../utils/pineRunner";
 import { useAppStore } from "../useAppStore";
 import type { Bar, MountedScriptOverlay, Quote } from "../../types/market";
 
-describe("实时行情状态与增量 K 线 Store", () => {
-  it("upsertQuote 记录涨跌跳动方向并更新 lastTickAt", () => {
+describe("Realtime quote state & incremental bar Store", () => {
+  it("upsertQuote tracks tick direction and updates lastTickAt", () => {
     const store = useAppStore.getState();
     const baseQuote: Quote = {
       symbol: "BTC-USD",
@@ -31,13 +31,13 @@ describe("实时行情状态与增量 K 线 Store", () => {
     expect(useAppStore.getState().quoteDirections["BTC-USD"]?.dir).toBe("down");
     expect(useAppStore.getState().streamStatus.lastTickAt).toBeGreaterThan(0);
 
-    // 时间戳更旧的 REST 预取或滞后推送不应覆盖当前最新实时报价
+    // Stale REST prefetch or delayed tick must not overwrite newer live quote
     store.upsertQuote({ ...baseQuote, price: 91000, updated_at: 1764699999 });
     expect(useAppStore.getState().quotes["BTC-USD"]?.price).toBe(94980);
     expect(useAppStore.getState().quotes["BTC-USD"]?.updated_at).toBe(1764700002);
   });
 
-  it("upsertLiveBar 支持同时间戳原地更新与新周期柱追加并遵守 RTH 过滤", () => {
+  it("upsertLiveBar updates same-ts bars, appends new bars, and respects RTH filter", () => {
     const pane = useAppStore.getState().panes[0];
     const seed: Bar = {
       ts: 1764700200,
@@ -55,7 +55,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
       ),
     }));
 
-    // RTH 模式下盘后实时 bar 应被过滤
+    // Post-market live bar must be filtered in RTH mode
     useAppStore.getState().upsertLiveBar("AAPL", "5m", {
       ...seed,
       ts: 1764700500,
@@ -64,7 +64,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     });
     expect(useAppStore.getState().panes[0].bars).toHaveLength(1);
 
-    // 同 ts 覆盖最后一根
+    // Same timestamp replaces the last bar
     useAppStore.getState().upsertLiveBar("AAPL", "5m", {
       ...seed,
       high: 152.5,
@@ -74,7 +74,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     expect(useAppStore.getState().panes[0].bars).toHaveLength(1);
     expect(useAppStore.getState().panes[0].bars[0].close).toBe(152.2);
 
-    // 新 ts 追加一根新柱
+    // New timestamp appends a new bar
     useAppStore.getState().upsertLiveBar("AAPL", "5m", {
       ...seed,
       ts: 1764700500,
@@ -86,13 +86,13 @@ describe("实时行情状态与增量 K 线 Store", () => {
     });
     expect(useAppStore.getState().panes[0].bars).toHaveLength(2);
     expect(useAppStore.getState().panes[0].bars[1].ts).toBe(1764700500);
-    // 还原 pane symbol 避免影响其他测试
+    // Restore pane symbol so other tests are unaffected
     useAppStore.setState((s) => ({
       panes: s.panes.map((p, idx) => (idx === 0 ? { ...p, symbol: pane.symbol, interval: pane.interval, bars: pane.bars } : p)),
     }));
   });
 
-  it("setStreamStatus 可局部更新实时流连接状态", () => {
+  it("setStreamStatus partially updates stream connection status", () => {
     useAppStore.getState().setStreamStatus({ connected: true, mode: "live", provider: "yahoo_ws" });
     const st = useAppStore.getState().streamStatus;
     expect(st.connected).toBe(true);
@@ -100,7 +100,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     expect(st.provider).toBe("yahoo_ws");
   });
 
-  it("loadOlderPaneBars 支持去重前置拼接历史并同步 hasMoreHistory", async () => {
+  it("loadOlderPaneBars prepends deduplicated history and updates hasMoreHistory", async () => {
     const pane = useAppStore.getState().panes[0];
     const currentBars: Bar[] = [
       { ts: 1764700300, open: 10, high: 11, low: 9, close: 10.5, volume: 100, session: "regular", trade_date: "2025-12-02" },
@@ -121,7 +121,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
       has_more: false,
       bars: [
         { ts: 1764600000, open: 8, high: 9, low: 7.5, close: 8.5, volume: 80, session: "regular", trade_date: "2025-12-01" },
-        // 包含一条同时间戳边界数据，应被去重过滤
+        // Includes a duplicate boundary timestamp that should be deduplicated
         { ts: 1764700300, open: 10, high: 11, low: 9, close: 10.5, volume: 100, session: "regular", trade_date: "2025-12-02" },
       ],
     });
@@ -140,7 +140,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     }));
   });
 
-  it("upsertLiveBar 实时触发可见 Pine 脚本静默重算且保持零闪屏、防高频漏算并遵循过滤条件", async () => {
+  it("upsertLiveBar triggers silent Pine reruns with throttling and zero flicker", async () => {
     vi.useFakeTimers();
     const origState = useAppStore.getState();
     const pane = origState.panes[0];
@@ -219,10 +219,10 @@ describe("实时行情状态与增量 K 线 Store", () => {
         replay: { ...s.replay, active: false, paneId: null },
       }));
 
-      // 1. 高频连续推送同 K 线实时更新（节流合并且尾缘以最新值为准）
+      // 1. Burst of same-bar live updates (throttled trailing edge uses latest bar)
       useAppStore.getState().upsertLiveBar("SOXL", "5m", { ...seedBars[1], close: 41.1, high: 41.3 });
       useAppStore.getState().upsertLiveBar("SOXL", "5m", { ...seedBars[1], close: 41.55, high: 41.6 });
-      // 静默重算等待期内不能清空原有 tables（零闪屏）
+      // Keep existing tables visible during silent rerun (no flicker)
       expect(useAppStore.getState().mountedScripts[0].tables[0].cells[0][1].text).toBe("40.80");
       expect(runSpy).toHaveBeenCalledTimes(0);
 
@@ -232,7 +232,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
       expect(afterFirst.tables[0].cells[0][1].text).toBe("41.55");
       expect((afterFirst.revision ?? 0)).toBeGreaterThan(0);
 
-      // 2. 收线新柱快速重算（300ms）
+      // 2. Fast rerun on new bar close (300ms)
       useAppStore.getState().upsertLiveBar("SOXL", "5m", { ts: 1764700800, open: 41.55, high: 42.0, low: 41.5, close: 41.9, volume: 300, session: "overnight", trade_date: "2026-12-04" });
       await vi.advanceTimersByTimeAsync(350);
       expect(runSpy).toHaveBeenCalledTimes(2);
@@ -240,7 +240,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
       expect(afterSecond.tables[0].cells[0][1].text).toBe("41.90");
       expect((afterSecond.revision ?? 0)).toBeGreaterThan(afterFirst.revision ?? 0);
 
-      // 3. 非活动标的、隐藏脚本或回放模式下不触发重算
+      // 3. Do not trigger on inactive symbol, hidden script, or replay mode
       useAppStore.getState().upsertLiveBar("NVDA", "5m", { ts: 1764700800, open: 100, high: 101, low: 99, close: 100.5, volume: 10, session: "overnight", trade_date: "2026-12-04" });
       await vi.advanceTimersByTimeAsync(4200);
       expect(runSpy).toHaveBeenCalledTimes(2);
@@ -269,7 +269,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     }
   });
 
-  it("upsertQuotesBatch 合并更新并跳过完全未变的重复行情推送", () => {
+  it("upsertQuotesBatch merges updates and skips unchanged duplicate quotes", () => {
     const base: Quote = {
       symbol: "MSFT",
       name: "Microsoft",
@@ -279,7 +279,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
       change_percent: 0.6,
       market_type: "us_equity",
       session: "regular",
-      session_label: "盘中",
+      session_label: "Regular",
       currency: "USD",
       updated_at: 1764700100,
     };
@@ -287,11 +287,11 @@ describe("实时行情状态与增量 K 线 Store", () => {
     const refAfterFirst = useAppStore.getState().quotes;
     expect(refAfterFirst["MSFT"]?.price).toBe(420.5);
 
-    // 价格/涨跌/成交量完全相同且时间戳不领先 -> 应跳过 set()，保持 quotes 引用不变
+    // Identical price/change/volume and non-newer ts -> skip set() and keep quotes ref
     useAppStore.getState().upsertQuotesBatch([{ ...base, updated_at: 1764700105 }]);
     expect(useAppStore.getState().quotes).toBe(refAfterFirst);
 
-    // 批量传入多个标的
+    // Batch update multiple symbols
     useAppStore.getState().upsertQuotesBatch([
       { ...base, price: 421.0, change: 3.0, change_percent: 0.72, updated_at: 1764700110 },
       { ...base, symbol: "QQQ", name: "Invesco QQQ", price: 510.2, updated_at: 1764700110 },
@@ -300,7 +300,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     expect(useAppStore.getState().quotes["QQQ"]?.price).toBe(510.2);
   });
 
-  it("后台休眠裁剪超过 120 根的 K 线和 Pine 重绘数组并在回前台时触发恢复，且单窗格最多保留 3000 根", async () => {
+  it("trims bars/Pine arrays past 120 on sleep, restores on wake, and caps pane at 3000 bars", async () => {
     const origState = useAppStore.getState();
     const origPane = origState.panes[0];
     const bars3005: Bar[] = Array.from({ length: 3005 }, (_, i) => ({
@@ -344,7 +344,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
         ],
       }));
 
-      // liveBar 追加触发 MAX_PANE_BARS = 3000 上限截断
+      // Appending liveBar enforces MAX_PANE_BARS = 3000 cap
       useAppStore.getState().upsertLiveBar("SPY", "5m", {
         ts: bars3005[bars3005.length - 1].ts + 300,
         open: 101,
@@ -357,12 +357,12 @@ describe("实时行情状态与增量 K 线 Store", () => {
       });
       expect(useAppStore.getState().panes[0].bars).toHaveLength(3000);
 
-      // 休眠：裁剪至最后 120 根，清空 Pine 重数组
+      // Sleep: trim to last 120 bars and clear heavy Pine arrays
       useAppStore.getState().hibernateBackgroundTab();
       expect(useAppStore.getState().panes[0].bars).toHaveLength(120);
       expect(useAppStore.getState().mountedScripts[0].plots).toHaveLength(0);
 
-      // 回前台：触发 loadAllPanesData 恢复
+      // Wake: trigger loadAllPanesData to restore
       useAppStore.getState().resumeForegroundTab();
       expect(loadSpy).toHaveBeenCalledTimes(1);
     } finally {
@@ -374,7 +374,7 @@ describe("实时行情状态与增量 K 线 Store", () => {
     }
   });
 
-  it("mountScript 会记录 computedSymbol/computedInterval 以便跨分屏切换隔离旧标的价位", async () => {
+  it("mountScript records computedSymbol/computedInterval to isolate stale levels across panes", async () => {
     const orig = useAppStore.getState();
     const pane1 = {
       ...orig.panes[0],

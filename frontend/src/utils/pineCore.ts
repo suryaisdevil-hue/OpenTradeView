@@ -127,7 +127,7 @@ export function extractPineInputs(code: string): PineInputMeta[] {
 }
 
 export function formatPineError(err: unknown, code: string): PineErrorDetail {
-  const rawMessage = err instanceof Error ? err.message : String(err || "Pine 脚本运行失败");
+  const rawMessage = err instanceof Error ? err.message : String(err || "Pine script execution failed");
   const errObj = err as { line?: unknown; loc?: { line?: unknown } } | null;
   let line: number | null = typeof errObj?.line === "number" && Number.isFinite(errObj.line) ? errObj.line : typeof errObj?.loc?.line === "number" ? errObj.loc.line : null;
   if (line === null) {
@@ -136,7 +136,7 @@ export function formatPineError(err: unknown, code: string): PineErrorDetail {
   }
   const lines = line !== null && line >= 1 ? preprocessPineCode(code).split("\n") : [];
   const snippet = line !== null && line >= 1 && line <= lines.length ? lines[line - 1].trim() : undefined;
-  return { message: line !== null ? `第 ${line} 行错误：${rawMessage}${snippet ? `\n源码：${snippet}` : ""}` : rawMessage, line, snippet };
+  return { message: line !== null ? `Line ${line} error: ${rawMessage}${snippet ? `\nSource: ${snippet}` : ""}` : rawMessage, line, snippet };
 }
 
 function createPineProvider(baseBars: Bar[], baseSymbol: string, baseInterval: string, fetchBars?: (s: string, iv: string) => Promise<Bar[]>) {
@@ -188,7 +188,7 @@ function getLatestDrawingArray<T>(rawPlot: unknown): T[] {
 }
 
 export async function executePineCore(code: string, bars: Bar[], symbol = "AAPL", interval = "1d", options?: RunPineOptions): Promise<PineExecutionResult> {
-  if (bars.length === 0) throw new Error("当前图表没有可用的 K 线数据，请等待行情加载完成");
+  if (bars.length === 0) throw new Error("No bar data available on chart — wait for market data to load");
   const cleanCode = preprocessPineCode(code), inputMetas = extractPineInputs(cleanCode);
   const mergedInputs: Record<string, unknown> = {};
   if (options?.inputs) Object.entries(options.inputs).forEach(([k, v]) => { if (v !== undefined) mergedInputs[k] = v; });
@@ -200,7 +200,7 @@ export async function executePineCore(code: string, bars: Bar[], symbol = "AAPL"
   } catch (err) { throw new Error(formatPineError(err, cleanCode).message); }
 
   const isOverlay = Boolean(ctx.strategy?.config?.overlay) || Boolean(ctx.indicator?.overlay) || /overlay\s*=\s*true/i.test(cleanCode);
-  const title = String(ctx.strategy?.config?.title || ctx.indicator?.title || "Pine 自定义脚本").trim();
+  const title = String(ctx.strategy?.config?.title || ctx.indicator?.title || "Custom Pine Script").trim();
   const shortTitle = String(ctx.strategy?.config?.shorttitle || ctx.indicator?.shorttitle || title).trim();
   const rawPlots = (ctx.plots ?? {}) as Record<string, { title?: string; data?: Array<{ time: number; value: unknown; options?: Record<string, unknown> }>; options?: Record<string, unknown> }>;
   const plots: ScriptPlotSeries[] = [], fills: PineFillSpec[] = [], bgcolors: PineBgColorPoint[] = [], barcolors: PineBarColorPoint[] = [], shapes: PineShapePoint[] = [];
@@ -275,8 +275,8 @@ export async function executePineCore(code: string, bars: Bar[], symbol = "AAPL"
       const side: "long" | "short" = tr.size >= 0 ? "long" : "short", entrySec = toSec(tr.entry_time), exitSec = tr.exit_time ? toSec(tr.exit_time) : bars[bars.length - 1].ts;
       const exitPrice = tr.exit_price ?? bars[bars.length - 1].close, pnl = typeof tr.profit === "number" ? tr.profit : (exitPrice - tr.entry_price) * tr.size, notional = Math.abs(tr.entry_price * tr.size);
       trades.push({ side, size: Math.abs(tr.size), entry_time: entrySec, exit_time: exitSec, entry_price: tr.entry_price, exit_price: exitPrice, pnl: Number(pnl.toFixed(2)), return_pct: Number((notional > 0 ? (pnl / notional) * 100 : 0).toFixed(2)) });
-      markers.push({ time: entrySec, position: side === "long" ? "belowBar" : "aboveBar", shape: side === "long" ? "arrowUp" : "arrowDown", color: side === "long" ? "#26a69a" : "#ef5350", text: side === "long" ? "Pine 买" : "Pine 空" });
-      if (tr.status === "closed" && tr.exit_time) markers.push({ time: exitSec, position: side === "long" ? "aboveBar" : "belowBar", shape: side === "long" ? "arrowDown" : "arrowUp", color: pnl >= 0 ? "#26a69a" : "#f59e0b", text: "Pine 平" });
+      markers.push({ time: entrySec, position: side === "long" ? "belowBar" : "aboveBar", shape: side === "long" ? "arrowUp" : "arrowDown", color: side === "long" ? "#26a69a" : "#ef5350", text: side === "long" ? "Pine Buy" : "Pine Short" });
+      if (tr.status === "closed" && tr.exit_time) markers.push({ time: exitSec, position: side === "long" ? "aboveBar" : "belowBar", shape: side === "long" ? "arrowDown" : "arrowUp", color: pnl >= 0 ? "#26a69a" : "#f59e0b", text: "Pine Exit" });
     }
     const initCap = st.initial_capital || 100000, closedByExit = [...(st.closedtrades ?? [])].sort((a, b) => (a.exit_time ?? 0) - (b.exit_time ?? 0));
     let running = initCap, cursor = 0;

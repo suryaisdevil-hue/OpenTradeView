@@ -1,4 +1,4 @@
-"""TradingView 零延迟现货贵金属实时 WebSocket 流客户端（TVC:GOLD / TVC:SILVER 逐笔推送）。"""
+"""TradingView low-latency spot precious metals WebSocket client (TVC:GOLD / TVC:SILVER ticks)."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def normalize_tv_spot_tick(
     orig_symbol: str,
     prev_quote: QuoteModel | None = None,
 ) -> tuple[QuoteModel, int, float | None] | None:
-    """将 TradingView qsd 字段字典规整为 (QuoteModel, tick_ts, volume_delta=None)。"""
+    """Normalize a TradingView qsd quote dict into (QuoteModel, tick_ts, volume_delta=None)."""
     sym = orig_symbol.strip().upper()
     price = clean_float(raw.get("lp"))
     if not sym or price is None or price <= 0:
@@ -85,7 +85,7 @@ def normalize_tv_spot_tick(
 
 
 class TvSpotLiveClient:
-    """带自动重连、多对一映射与动态订阅同步的 TradingView 现货实时报价流客户端。"""
+    """Auto-reconnecting TradingView spot WebSocket client with dynamic subscription sync."""
 
     def __init__(
         self,
@@ -233,7 +233,7 @@ class TvSpotLiveClient:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning("TradingView 现货 WebSocket 连接异常，准备重连: %s", exc)
+                logger.warning("TradingView spot WebSocket error, reconnecting: %s", exc)
             finally:
                 if sync_task and not sync_task.done():
                     sync_task.cancel()

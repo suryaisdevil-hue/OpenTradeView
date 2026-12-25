@@ -1,4 +1,4 @@
-"""API 密钥对称加密仓（PBKDF2-HMAC-SHA256 + SHA256-CTR + Encrypt-then-MAC 认证加密）。"""
+"""Symmetric API key vault (PBKDF2-HMAC-SHA256 + SHA256-CTR + Encrypt-then-MAC)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ _VERSION_PREFIX = "ov1:"
 
 
 def _resolve_master_secret(db_path: str | None = None) -> bytes:
-    """获取或持久化生成 32 字节主密钥（保存在数据库同目录 .quant_master.key，权限 0600）。"""
+    """Load or generate a persistent 32-byte master key (stored in .quant_master.key beside the DB with mode 0600)."""
     configured = getattr(settings, "openview_quant_secret", "").strip()
     if configured:
         return hashlib.sha256(f"openview-quant-master:{configured}".encode("utf-8")).digest()
@@ -57,7 +57,7 @@ def _xor_keystream(data: bytes, enc_key: bytes, nonce: bytes) -> bytes:
 
 
 def encrypt_secret(plaintext: str, db_path: str | None = None) -> str:
-    """加密敏感字符串，空字符串原样返回空。"""
+    """Encrypt a sensitive string; returns empty string for empty input."""
     clean = (plaintext or "").strip()
     if not clean:
         return ""
@@ -73,32 +73,32 @@ def encrypt_secret(plaintext: str, db_path: str | None = None) -> str:
 
 
 def decrypt_secret(token: str, db_path: str | None = None) -> str:
-    """解密并校验完整性签名，篡改或密钥不匹配时抛出 ValueError。"""
+    """Decrypt and verify integrity tag; raises ValueError on tampering or key mismatch."""
     clean = (token or "").strip()
     if not clean:
         return ""
     if not clean.startswith(_VERSION_PREFIX):
-        raise ValueError("密文格式不受支持")
+        raise ValueError("Unsupported ciphertext format")
     parts = clean[len(_VERSION_PREFIX) :].split(":")
     if len(parts) != 3:
-        raise ValueError("密文结构损坏")
+        raise ValueError("Corrupted ciphertext structure")
     try:
         nonce = base64.urlsafe_b64decode(parts[0].encode("ascii"))
         ct = base64.urlsafe_b64decode(parts[1].encode("ascii"))
         tag = base64.urlsafe_b64decode(parts[2].encode("ascii"))
     except Exception as exc:
-        raise ValueError("密文编码无效") from exc
+        raise ValueError("Invalid ciphertext encoding") from exc
 
     master = _resolve_master_secret(db_path)
     enc_key, mac_key = _derive_subkeys(master, nonce)
     expected_tag = hmac.new(mac_key, _VERSION_PREFIX.encode("ascii") + nonce + ct, hashlib.sha256).digest()
     if not hmac.compare_digest(tag, expected_tag):
-        raise ValueError("密钥校验失败，密文可能已损坏或主密钥已变更")
+        raise ValueError("Key verification failed; ciphertext may be corrupted or master key changed")
     return _xor_keystream(ct, enc_key, nonce).decode("utf-8")
 
 
 def mask_secret(value: str) -> str:
-    """生成前端安全展示的脱敏掩码（如 ab12****9f0e）。"""
+    """Generate a masked preview string safe for UI display (e.g., ab12****9f0e)."""
     s = (value or "").strip()
     if not s:
         return ""
