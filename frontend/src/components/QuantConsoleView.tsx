@@ -174,10 +174,16 @@ function OverfitGateBanner({ gate }: { gate?: BacktestGate | null }) {
 }
 
 export function QuantConsoleView() {
-  const { timezone, quantUpdateSeq, setQuantFullscreen, setQuantRunningCount, jumpToChartWithMarkers, showToast } = useAppStore(
+  const {
+    timezone, quantUpdateSeq, quantActiveTab, setQuantActiveTab, setLastQuantBacktest,
+    setQuantFullscreen, setQuantRunningCount, jumpToChartWithMarkers, showToast,
+  } = useAppStore(
     useShallow((s) => ({
       timezone: s.timezone,
       quantUpdateSeq: s.quantUpdateSeq,
+      quantActiveTab: s.quantActiveTab,
+      setQuantActiveTab: s.setQuantActiveTab,
+      setLastQuantBacktest: s.setLastQuantBacktest,
       setQuantFullscreen: s.setQuantFullscreen,
       setQuantRunningCount: s.setQuantRunningCount,
       jumpToChartWithMarkers: s.jumpToChartWithMarkers,
@@ -185,7 +191,8 @@ export function QuantConsoleView() {
     }))
   );
 
-  const [tab, setTab] = useState<ConsoleTab>("bots");
+  const tab = quantActiveTab as ConsoleTab;
+  const setTab = (next: ConsoleTab) => setQuantActiveTab(next);
   const [snapshot, setSnapshot] = useState<QuantDashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -502,6 +509,7 @@ export function QuantConsoleView() {
         params: buildParamsPayload(),
       });
       setBacktestRes(res);
+      setLastQuantBacktest(res);
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Backtest execution failed");
     } finally {

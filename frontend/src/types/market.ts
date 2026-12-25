@@ -495,3 +495,43 @@ export interface QuantGridRecommendation {
   profit_per_grid_pct: number;
   levels: number[];
 }
+
+export type QuantConsoleTab = "bots" | "workshop" | "orders" | "settings";
+
+export type AgentAnnotationKind =
+  | "fvg"
+  | "order_block"
+  | "liquidity_sweep"
+  | "swing_high"
+  | "swing_low"
+  | "poc"
+  | "vah"
+  | "val"
+  | "rr_box"
+  | "scan"
+  | "trademuv_alert"
+  | "regime"
+  | "proposal"
+  | "approved"
+  | "rejected"
+  | "error"
+  | "evolved";
+
+export interface AgentAnnotation {
+  id: string;
+  symbol?: string;
+  kind: AgentAnnotationKind;
+  time: number;
+  endTime?: number;
+  price?: number;
+  high?: number;
+  low?: number;
+  entry?: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  side?: "long" | "short" | "bull" | "bear" | "neutral";
+  label?: string;
+  note?: string;
+  color?: string;
+}
+

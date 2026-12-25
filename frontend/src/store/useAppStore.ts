@@ -7,10 +7,10 @@ import type { MarketSessionPreference } from "../utils/marketSession";
 import type { ParsedAppRoute } from "../utils/urlRouter";
 import { closeReplayPosition, createInitialReplayAccount, evaluateBarStopTake, openReplayPosition, type ReplayAccountState } from "../utils/replayEngine";
 import type {
-  AlertChannels, AlertCondition, AlertConditionKind, AlertLogItem, AlertRule, AlertToastPayload, BacktestRunRecord, Bar, ChartAppearanceSettings,
+  AlertChannels, AlertCondition, AlertConditionKind, AlertLogItem, AlertRule, AlertToastPayload, AgentAnnotation, BacktestRunRecord, Bar, ChartAppearanceSettings,
   ChartPaneState, ChartStyle, ColorScheme, CompareSymbolSeries, DrawingObject, DrawingPoint, DrawingStyle, DrawingTool, FundamentalsResponse,
   HeatmapPreset, IndicatorConfig, IndicatorTemplateRecord, Interval, LayoutRecord, MagnetMode, MarketEvent, MountedScriptOverlay,
-  PaperAccountSnapshot, PersistableDrawingTool, Quote, RightPanelTab, ScriptEngine, ScriptOverlayState, ScriptRecord, SessionMode, SplitMode,
+  PaperAccountSnapshot, PersistableDrawingTool, QuantBacktestResponse, QuantConsoleTab, Quote, RightPanelTab, ScriptEngine, ScriptOverlayState, ScriptRecord, SessionMode, SplitMode,
   SymbolSummary, SyncOptions, ThemeMode, TimezoneMode, VisibilityLayers, WatchlistFlagColor, WatchlistGroup, WatchlistItem,
 } from "../types/market";
 import { INDICATOR_TEMPLATES } from "../utils/indicatorCatalog";
@@ -84,10 +84,14 @@ interface AppState {
   layoutToast: string | null; favoriteIntervals: Interval[]; chartSettings: ChartAppearanceSettings; compareSymbols: CompareSymbolSeries[];
   indicatorTemplates: IndicatorTemplateRecord[]; paperSnapshot: PaperAccountSnapshot | null; paperLoading: boolean;
   screenshotRequest: { id: number; mode: "download" | "copy" } | null; authRequired: boolean; authenticated: boolean; authChecked: boolean;
+  agentAnnotations: AgentAnnotation[];
+  quantActiveTab: QuantConsoleTab;
+  lastQuantBacktest: QuantBacktestResponse | null;
 
   setActivePane: (paneId: string) => void; setSplitMode: (mode: SplitMode) => void; setSyncOption: (key: keyof SyncOptions, value: boolean) => void;
   setRightPanelTab: (tab: RightPanelTab) => void; toggleRightPanelTab: (tab: RightPanelTab) => void; setRightDrawerOpen: (open: boolean) => void;
-  setRightDrawerWidth: (width: number) => void; setMarketOverviewOpen: (open: boolean) => void; setMarketSessionPreference: (pref: MarketSessionPreference) => void; setHeatmapFullscreen: (open: boolean) => void; setQuantFullscreen: (open: boolean) => void; setQuantRunningCount: (count: number) => void; bumpQuantUpdateSeq: () => void; jumpToChartWithMarkers: (symbol: string, interval?: Interval, overlay?: ScriptOverlayState | null) => void; setActiveHoverTs: (ts: number | null) => void;
+  setRightDrawerWidth: (width: number) => void; setMarketOverviewOpen: (open: boolean) => void; setMarketSessionPreference: (pref: MarketSessionPreference) => void; setHeatmapFullscreen: (open: boolean) => void; setQuantFullscreen: (open: boolean) => void; setQuantActiveTab: (tab: QuantConsoleTab) => void; setLastQuantBacktest: (run: QuantBacktestResponse | null) => void; setQuantRunningCount: (count: number) => void; bumpQuantUpdateSeq: () => void; jumpToChartWithMarkers: (symbol: string, interval?: Interval, overlay?: ScriptOverlayState | null) => void; setActiveHoverTs: (ts: number | null) => void;
+  setAgentAnnotations: (items: AgentAnnotation[]) => void; addAgentAnnotation: (item: AgentAnnotation) => void; clearAgentAnnotations: (symbol?: string) => void;
   toggleEventMarkers: () => void; loadEvents: (symbol: string) => Promise<void>; loadFundamentals: (symbol?: string, periodType?: "annual" | "quarterly") => Promise<void>;
   setFundamentalsPeriod: (period: "annual" | "quarterly") => void; startReplaySelection: () => void; enterReplayAtIndex: (paneId: string, index: number) => void;
   stepReplay: () => void; toggleReplayPlay: () => void; setReplaySpeed: (speed: 1 | 2 | 5 | 10) => void; setReplayCutoffIndex: (index: number) => void; exitReplay: () => void;
@@ -228,7 +232,7 @@ export const useAppStore = create<AppState>((set, get) => {
     showFavoritesBar: true, drawingUndoStack: [], drawingRedoStack: [], selectedDrawingId: null, rightPanelTab: "watchlist",
     rightDrawerOpen: lsGetRaw(KEYS.rightDrawerOpen, "true") === "true",
     rightDrawerWidth: (() => { const n = Number(lsGetRaw(KEYS.rightDrawerWidth, "304")); return Number.isFinite(n) && n >= 260 && n <= 520 ? n : 304; })(),
-    heatmapFullscreen: false, marketOverviewOpen: false, marketSessionPreference: "auto", quantFullscreen: false, quantRunningCount: 0, quantUpdateSeq: 0, activeHoverTs: null, showEventMarkers: true, eventsBySymbol: {},
+    heatmapFullscreen: false, marketOverviewOpen: false, marketSessionPreference: "auto", quantFullscreen: false, quantActiveTab: "bots", lastQuantBacktest: null, quantRunningCount: 0, quantUpdateSeq: 0, activeHoverTs: null, showEventMarkers: true, eventsBySymbol: {}, agentAnnotations: [],
     fundamentals: null, fundamentalsPeriod: "annual", fundamentalsLoading: false, fundamentalsError: null,
     replay: { active: false, selectingCutPoint: false, paneId: null, cutoffIndex: null, playing: false, speed: 1, account: createInitialReplayAccount(100000) },
     scripts: [], activeScriptId: null, mountedScripts: [], editingInputsScriptId: null, pineImportModalOpen: false,
@@ -271,8 +275,26 @@ export const useAppStore = create<AppState>((set, get) => {
     setMarketSessionPreference: (marketSessionPreference) => set({ marketSessionPreference }),
     setHeatmapFullscreen: (heatmapFullscreen) => set({ heatmapFullscreen, ...(heatmapFullscreen ? { quantFullscreen: false } : {}) }),
     setQuantFullscreen: (quantFullscreen) => set({ quantFullscreen, ...(quantFullscreen ? { heatmapFullscreen: false, mobileSheet: "none" } : {}) }),
+    setQuantActiveTab: (quantActiveTab) => set({ quantActiveTab }),
+    setLastQuantBacktest: (lastQuantBacktest) => set({ lastQuantBacktest }),
     setQuantRunningCount: (quantRunningCount) => set({ quantRunningCount }),
     bumpQuantUpdateSeq: () => set((s) => ({ quantUpdateSeq: s.quantUpdateSeq + 1 })),
+    setAgentAnnotations: (items) => set({ agentAnnotations: items.slice(0, 200) }),
+    addAgentAnnotation: (item) =>
+      set((s) => {
+        const filtered = s.agentAnnotations.filter((a) => a.id !== item.id);
+        return { agentAnnotations: [...filtered, item].slice(-200) };
+      }),
+    clearAgentAnnotations: (symbol) =>
+      set((s) => {
+        if (!symbol) return { agentAnnotations: [] };
+        const norm = symbol.trim().toUpperCase();
+        return {
+          agentAnnotations: s.agentAnnotations.filter(
+            (a) => !a.symbol || a.symbol.trim().toUpperCase() !== norm
+          ),
+        };
+      }),
     jumpToChartWithMarkers: (symbol, interval, overlay) => {
       set({ quantFullscreen: false, heatmapFullscreen: false, mobileSheet: "none" });
       get().setSymbol(symbol);

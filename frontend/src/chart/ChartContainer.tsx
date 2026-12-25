@@ -16,6 +16,7 @@ import { IncrementalIndicatorSession, calcATR, calcBollinger, calcEMA, calcKDJ, 
 import { sliceReplayBars } from "../utils/replayEngine";
 import { useTabHidden } from "../utils/tabVisibility";
 import { computeBarCountdown, formatAxisTickMark, formatBarVolume, formatPrice, formatUnixTime, isVolumeUnavailable } from "../utils/time";
+import { AgentAnnotationPrimitive } from "./AgentAnnotationPrimitive";
 import { ChartStylePrimitive } from "./ChartStylePrimitive";
 import { chartSyncBus } from "./chartSyncBus";
 import { DrawingPrimitive } from "./DrawingPrimitive";
@@ -88,6 +89,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   const extraSeriesRef = useRef<Array<ISeriesApi<SeriesType, Time>>>([]);
   const sessionPrimRef = useRef(new SessionHighlightPrimitive()), stylePrimRef = useRef(new ChartStylePrimitive());
   const drawingPrimRef = useRef(new DrawingPrimitive()), pinePrimRef = useRef(new PineDrawingPrimitive());
+  const agentPrimRef = useRef(new AgentAnnotationPrimitive());
   const draftPointsRef = useRef<DrawingPoint[]>([]), measurePointsRef = useRef<DrawingPoint[]>([]), activePointersRef = useRef<Set<number>>(new Set());
   const pointerInsideRef = useRef(false);
   const draggingRef = useRef<{ id: string; pointerId: number; anchorIndex: number | null; startPoint: DrawingPoint; origPoints: DrawingPoint[] } | null>(null);
@@ -103,6 +105,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
   const tabHidden = useTabHidden();
   const pane = useAppStore((s) => s.panes.find((p) => p.id === paneId) ?? s.panes[0]);
   const liveQuote = useAppStore((s) => s.quotes[pane.symbol]);
+  const agentAnnotations = useAppStore((s) => s.agentAnnotations);
   const {
     activePaneId, splitMode, syncOptions, timezone, theme, colorScheme, showSessionHighlight, activeTool, magnetMode, stayInDrawingMode,
     allDrawingsLocked, allDrawingsVisible, visibilityLayers, selectedDrawingId, showEventMarkers, eventsBySymbol, replay, mountedScripts,
@@ -366,7 +369,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       paperPriceLinesRef.current = [];
       try { markersPluginRef.current?.detach(); } catch { /* ignore */ }
       markersPluginRef.current = null;
-      try { mainSeriesRef.current.detachPrimitive(sessionPrimRef.current); mainSeriesRef.current.detachPrimitive(stylePrimRef.current); mainSeriesRef.current.detachPrimitive(drawingPrimRef.current); mainSeriesRef.current.detachPrimitive(pinePrimRef.current); chart.removeSeries(mainSeriesRef.current); } catch { /* ignore */ }
+      try { mainSeriesRef.current.detachPrimitive(sessionPrimRef.current); mainSeriesRef.current.detachPrimitive(stylePrimRef.current); mainSeriesRef.current.detachPrimitive(drawingPrimRef.current); mainSeriesRef.current.detachPrimitive(pinePrimRef.current); mainSeriesRef.current.detachPrimitive(agentPrimRef.current); chart.removeSeries(mainSeriesRef.current); } catch { /* ignore */ }
       mainSeriesRef.current = null;
     }
 
@@ -418,7 +421,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
       mainSeries.setData(displayBars.map((b) => { const ov = barColorMap.get(b.ts); return { time: b.ts as Time, open: b.open, high: b.high, low: b.low, close: b.close, ...(ov ? { color: isHollow ? "transparent" : ov, borderColor: ov, wickColor: ov } : {}) }; }));
     }
 
-    mainSeries.attachPrimitive(sessionPrimRef.current); mainSeries.attachPrimitive(stylePrimRef.current); mainSeries.attachPrimitive(drawingPrimRef.current); mainSeries.attachPrimitive(pinePrimRef.current);
+    mainSeries.attachPrimitive(sessionPrimRef.current); mainSeries.attachPrimitive(stylePrimRef.current); mainSeries.attachPrimitive(drawingPrimRef.current); mainSeries.attachPrimitive(pinePrimRef.current); mainSeries.attachPrimitive(agentPrimRef.current);
     markersPluginRef.current = createSeriesMarkers(mainSeries, []); mainSeriesRef.current = mainSeries; chartSyncBus.updateSeries(paneId, mainSeries);
     sessionPrimRef.current.setData(bars, showSessionHighlight);
     stylePrimRef.current.setData({ style: chartStyle, bars, pfColumns, upColor, downColor });
@@ -579,6 +582,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
 
   useEffect(() => { sessionPrimRef.current.setData(bars, showSessionHighlight); stylePrimRef.current.setData({ style: chartStyle, bars, pfColumns, upColor, downColor }); }, [bars, showSessionHighlight, chartStyle, pfColumns, upColor, downColor]);
   useEffect(() => { pinePrimRef.current.setState(bars, isPaneActive && visibilityLayers.scriptsAndPositions ? activeMountedScripts : []); }, [bars, isPaneActive, activeMountedScripts, visibilityLayers.scriptsAndPositions]);
+  useEffect(() => { agentPrimRef.current.setState(bars, symbol, agentAnnotations); }, [bars, symbol, agentAnnotations]);
   useEffect(() => { syncDrawingPrim(); }, [drawings, bars, selectedDrawingId, allDrawingsVisible, activeTool]);
 
   useEffect(() => {
