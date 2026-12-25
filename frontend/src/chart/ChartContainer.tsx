@@ -129,6 +129,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
 
   const isPaneActive = activePaneId === paneId;
   const { symbol, interval, bars: rawBars, barsLoading, loadingOlderBars, hasMoreHistory, barsError, chartStyle, indicators, drawings } = pane;
+  useEffect(() => { setHoverBar(null); }, [symbol, interval]);
   const isReplayPane = replay.active && replay.paneId === paneId && replay.cutoffIndex !== null;
   const bars = useMemo(() => (isReplayPane && replay.cutoffIndex !== null ? sliceReplayBars(rawBars, replay.cutoffIndex) : rawBars), [rawBars, isReplayPane, replay.cutoffIndex]);
   const upColor = chartSettings.customUpColor || (colorScheme === "intl" ? "#26a69a" : "#ef5350");
@@ -734,11 +735,12 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     if (commit) { const np = computeDraggedPoints(e.clientX, e.clientY); if (np) void updateDrawing(drag.id, { points: np }); }
   };
 
-  const changePct = hoverBar && hoverBar.open > 0 ? ((hoverBar.close - hoverBar.open) / hoverBar.open) * 100 : 0;
-  const tone = !hoverBar || hoverBar.close >= hoverBar.open ? "text-[#26a69a]" : "text-[#ef5350]";
+  const safeHoverBar = hoverBar && barMap.has(hoverBar.ts) ? hoverBar : (bars[bars.length - 1] ?? null);
+  const changePct = safeHoverBar && safeHoverBar.open > 0 ? ((safeHoverBar.close - safeHoverBar.open) / safeHoverBar.open) * 100 : 0;
+  const tone = !safeHoverBar || safeHoverBar.close >= safeHoverBar.open ? "text-[#26a69a]" : "text-[#ef5350]";
   const markPrice = liveQuote?.price ?? bars[bars.length - 1]?.close ?? null, requiredPts = getRequiredPoints(activeTool);
 
-  const targetBar = hoverBar ?? bars[bars.length - 1] ?? null;
+  const targetBar = safeHoverBar;
   const lastBarTs = bars.length > 0 ? bars[bars.length - 1].ts : null;
   const isHoveringHistory = Boolean(targetBar && lastBarTs !== null && targetBar.ts !== lastBarTs);
   const hasExtendedVisible = useMemo(() => indicators.some((i) => i.visible && !CORE_INDICATOR_KINDS.has(i.kind)), [indicators]);
@@ -776,13 +778,13 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     >
       <div className="pointer-events-none absolute top-1.5 left-2 max-w-[calc(100%-5.2rem)] z-20 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs bg-[var(--tv-bg)]/80 backdrop-blur-[2px] px-2 py-0.5 rounded">
         <span className="font-bold text-[var(--tv-text)]">{symbol}</span><span className="text-[var(--tv-text-muted)]">{interval}</span>
-        {hoverBar && (
+        {safeHoverBar && (
           <>
-            <span className="px-1 rounded bg-[var(--tv-panel)] border border-[var(--tv-border)] text-[10px] text-[var(--tv-text-muted)]">{SESSION_BADGE_MAP[hoverBar.session] ?? hoverBar.session}</span>
-            {(["O", "H", "L"] as const).map((lbl, idx) => <span key={lbl} className="hidden sm:inline font-mono text-[11px]">{lbl} <span className={tone}>{formatPrice([hoverBar.open, hoverBar.high, hoverBar.low][idx])}</span></span>)}
-            <span className="font-mono text-[11px]"><span className="hidden sm:inline">C </span><span className={tone}>{formatPrice(hoverBar.close)}</span></span>
+            <span className="px-1 rounded bg-[var(--tv-panel)] border border-[var(--tv-border)] text-[10px] text-[var(--tv-text-muted)]">{SESSION_BADGE_MAP[safeHoverBar.session] ?? safeHoverBar.session}</span>
+            {(["O", "H", "L"] as const).map((lbl, idx) => <span key={lbl} className="hidden sm:inline font-mono text-[11px]">{lbl} <span className={tone}>{formatPrice([safeHoverBar.open, safeHoverBar.high, safeHoverBar.low][idx])}</span></span>)}
+            <span className="font-mono text-[11px]"><span className="hidden sm:inline">C </span><span className={tone}>{formatPrice(safeHoverBar.close)}</span></span>
             <span className={`font-mono text-[11px] ${tone}`}>({changePct >= 0 ? "+" : ""}{changePct.toFixed(2)}%)</span>
-            {splitMode === "1" && <span className="hidden sm:inline font-mono text-[11px] text-[var(--tv-text-muted)]">V {formatBarVolume(hoverBar)}</span>}
+            {splitMode === "1" && <span className="hidden sm:inline font-mono text-[11px] text-[var(--tv-text-muted)]">V {formatBarVolume(safeHoverBar)}</span>}
           </>
         )}
         {loadingOlderBars && <span className="px-1.5 py-0.2 rounded bg-[#2962ff24] text-[#60a5fa] text-[10px]">Loading history...</span>}

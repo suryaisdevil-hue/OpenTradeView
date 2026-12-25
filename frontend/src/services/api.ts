@@ -335,6 +335,9 @@ export function createQuoteSocket(
       lastPongAt = Date.now();
       try { onMessage(JSON.parse(ev.data)); } catch { /* ignore */ }
     };
+    ws.onerror = () => {
+      try { ws?.close(); } catch { /* ignore */ }
+    };
     ws.onclose = (ev) => {
       clearTimers();
       onConnectionChange?.(false);

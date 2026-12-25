@@ -176,6 +176,74 @@ export default function App() {
     };
   }, [authChecked, authRequired, authenticated, upsertQuotesBatch, upsertLiveBar, setStreamStatus, pushAlertToast, bumpQuantUpdateSeq, showToast]);
 
+  // Automatic 2.5s live polling fallback whenever WebSocket is unavailable, blocked by HTTPS proxy, or reconnecting
+  useEffect(() => {
+    if (!authChecked || (authRequired && !authenticated)) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const pollTick = async () => {
+      if (cancelled || inFlight || document.hidden) return;
+      const st = useAppStore.getState();
+      if (st.streamStatus.connected && st.streamStatus.mode === "live") return;
+      if (st.replay.active) return;
+
+      const targets = st.panes.filter((p) => Boolean(p.symbol));
+      const active = targets.find((p) => p.id === st.activePaneId) ?? targets[0];
+      if (!active) return;
+
+      inFlight = true;
+      try {
+        const [quoteRes, barsRes] = await Promise.allSettled([
+          api.getQuote(active.symbol),
+          api.getBars(active.symbol, active.interval, active.sessionMode, true, { limit: 5 }),
+        ]);
+
+        if (cancelled) return;
+        const stillSamePane = useAppStore.getState().panes.find((p) => p.id === active.id);
+        if (!stillSamePane || stillSamePane.symbol !== active.symbol || stillSamePane.interval !== active.interval) {
+          return;
+        }
+
+        let gotFresh = false;
+        if (quoteRes.status === "fulfilled" && quoteRes.value?.symbol) {
+          upsertQuotesBatch([quoteRes.value]);
+          gotFresh = true;
+        }
+        if (barsRes.status === "fulfilled" && Array.isArray(barsRes.value?.bars) && barsRes.value.bars.length > 0) {
+          const tail = barsRes.value.bars.slice(-2);
+          for (const bar of tail) {
+            upsertLiveBar(active.symbol, active.interval, bar);
+          }
+          gotFresh = true;
+        }
+        if (gotFresh) {
+          const curStatus = useAppStore.getState().streamStatus;
+          if (!curStatus.connected || curStatus.mode !== "live") {
+            setStreamStatus({ mode: "polling", provider: "http_poll" });
+          }
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void pollTick();
+    }, 2_500);
+
+    // Kick once shortly after mount in case WS handshake is rejected quickly by proxy
+    const initialKick = window.setTimeout(() => {
+      void pollTick();
+    }, 1_800);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.clearTimeout(initialKick);
+    };
+  }, [authChecked, authRequired, authenticated, upsertQuotesBatch, upsertLiveBar, setStreamStatus]);
+
   useEffect(() => {
     if (!authChecked || (authRequired && !authenticated)) return;
     let hideTimer: ReturnType<typeof setTimeout> | null = null;
