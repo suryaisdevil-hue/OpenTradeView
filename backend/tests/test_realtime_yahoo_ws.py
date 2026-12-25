@@ -561,3 +561,59 @@ def test_api_quote_prefers_streamer_fresh_quote_and_seeds(tmp_path: Path):
         assert resp2.json()["price"] == 210.0
         assert provider.quote_calls == 1
         assert app.state.streamer.get_fresh_quote("GC=F") is not None
+
+
+def test_api_quote_refresh_and_bars_limit_five_bypass_stale_caches(tmp_path: Path):
+    import time as _time
+
+    db_file = str(tmp_path / "refresh_route.db")
+
+    class _CountingRefreshProvider(DummyRealtimeProvider):
+        async def fetch_quote(self, symbol: str) -> QuoteModel:
+            self.quote_calls += 1
+            return QuoteModel(
+                symbol=symbol,
+                name=symbol,
+                price=self.price,
+                prev_close=self.price - 1.0,
+                change=1.0,
+                change_percent=0.5,
+                updated_at=int(_time.time()),
+            )
+
+        async def fetch_bars(self, symbol: str, interval: str, period: str | None = None) -> list[BarModel]:
+            return [
+                BarModel(ts=1796352000, open=100.0, high=102.0, low=99.0, close=101.5, volume=10.0, session="24x7", trade_date="2026-12-25"),
+                BarModel(ts=1796352300, open=101.5, high=105.0, low=101.0, close=104.25, volume=20.0, session="24x7", trade_date="2026-12-25"),
+            ]
+
+    provider = _CountingRefreshProvider(price=99123.45)
+    app = create_app(db_path=db_file, provider=provider, enable_background_tasks=False)
+    with TestClient(app) as client:
+        # Seed a quote that looks 5s old (still fresh for default 30s, stale for refresh=true 2s)
+        stale_q = QuoteModel(symbol="BTC-USDT", name="BTC-USDT", price=98000.0, prev_close=97000.0, change=1000.0, change_percent=1.03, updated_at=1764700500)
+        app.state.streamer.seed_quote(stale_q)
+        app.state.streamer._quote_cached_at["BTC-USDT"] -= 5.0
+
+        r_default = client.get("/api/quote", params={"symbol": "BTC-USDT"})
+        assert r_default.status_code == 200
+        assert r_default.json()["price"] == 98000.0
+        assert provider.quote_calls == 0
+
+        r_refresh = client.get("/api/quote", params={"symbol": "BTC-USDT", "refresh": "true"})
+        assert r_refresh.status_code == 200
+        assert r_refresh.json()["price"] == 99123.45
+        assert provider.quote_calls == 1
+
+        # Seed a stale streamer bar overlay for the same ts (no recent WS tick)
+        stale_overlay = BarModel(ts=1796352300, open=101.5, high=102.0, low=101.0, close=101.6, volume=5.0, session="24x7", trade_date="2026-12-25")
+        app.state.streamer._latest_bars.set(("BTC-USDT", "5m"), stale_overlay)
+
+        # limit=5 must succeed (previously HTTP 422 because ge=10) and keep fresh REST close (104.25)
+        r_bars = client.get("/api/bars", params={"symbol": "BTC-USDT", "interval": "5m", "limit": 5, "refresh": "true"})
+        assert r_bars.status_code == 200
+        bars = r_bars.json()["bars"]
+        assert len(bars) >= 1
+        assert bars[-1]["ts"] == 1796352300
+        assert bars[-1]["close"] == 104.25
+

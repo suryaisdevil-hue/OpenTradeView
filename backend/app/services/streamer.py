@@ -145,6 +145,11 @@ class QuoteStreamer:
             return None
         return q
 
+    def is_symbol_ws_fresh(self, symbol: str, max_age_sec: float = 10.0) -> bool:
+        """Return True if a live upstream WebSocket tick was received recently for this symbol."""
+        last_at = self._last_ws_tick_at.get(symbol.strip().upper())
+        return last_at is not None and (time.monotonic() - last_at) <= max_age_sec
+
     def seed_quote(self, quote: QuoteModel) -> None:
         """Seed a fresher REST quote into cache without letting stale timestamps overwrite live ticks."""
         sym = quote.symbol.strip().upper()

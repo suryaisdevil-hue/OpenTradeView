@@ -735,7 +735,7 @@ export function ChartContainer({ paneId }: { paneId: string }) {
     if (commit) { const np = computeDraggedPoints(e.clientX, e.clientY); if (np) void updateDrawing(drag.id, { points: np }); }
   };
 
-  const safeHoverBar = hoverBar && barMap.has(hoverBar.ts) ? hoverBar : (bars[bars.length - 1] ?? null);
+  const safeHoverBar = hoverBar ? (barMap.get(hoverBar.ts) ?? bars[bars.length - 1] ?? null) : (bars[bars.length - 1] ?? null);
   const changePct = safeHoverBar && safeHoverBar.open > 0 ? ((safeHoverBar.close - safeHoverBar.open) / safeHoverBar.open) * 100 : 0;
   const tone = !safeHoverBar || safeHoverBar.close >= safeHoverBar.open ? "text-[#26a69a]" : "text-[#ef5350]";
   const markPrice = liveQuote?.price ?? bars[bars.length - 1]?.close ?? null, requiredPts = getRequiredPoints(activeTool);

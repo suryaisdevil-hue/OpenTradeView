@@ -48,7 +48,8 @@ export const api = {
     if (options?.beforeTs) sp.set("before_ts", String(options.beforeTs));
     return request<BarsResponse>(`/api/bars?${sp.toString()}`, options?.signal ? { signal: options.signal } : undefined);
   },
-  getQuote: (symbol: string) => request<Quote>(`/api/quote?symbol=${enc(symbol)}`),
+  getQuote: (symbol: string, refresh = false) =>
+    request<Quote>(`/api/quote?symbol=${enc(symbol)}${refresh ? "&refresh=true" : ""}`),
   getSummary: (symbol: string, signal?: AbortSignal) => request<SymbolSummary>(`/api/summary/${enc(symbol)}`, signal ? { signal } : undefined),
   getEvents: (symbol: string) => request<MarketEvent[]>(`/api/events/${enc(symbol)}`),
   getFundamentals: (symbol: string, periodType: "annual" | "quarterly" = "annual") =>

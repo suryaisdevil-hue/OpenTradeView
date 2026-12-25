@@ -22,7 +22,7 @@ async def get_bars(
     symbol: str = Query(..., min_length=1, max_length=32),
     interval: str = Query(default="5m", pattern=VALID_INTERVAL_PATTERN),
     session_mode: Literal["eth", "rth"] = Query(default="eth"),
-    limit: int = Query(default=800, ge=10, le=5000),
+    limit: int = Query(default=800, ge=1, le=5000),
     before_ts: int | None = Query(default=None, ge=1),
     refresh: bool = Query(default=False),
 ):
@@ -38,12 +38,20 @@ async def get_bars(
         sym = resp.symbol
         if (overlay := streamer.get_live_bars_overlay(sym, interval)):
             filter_rth = session_mode == "rth" and interval not in ("1d", "1wk", "1mo") and is_us_equity_symbol(sym)
+            use_overlay_close = (not refresh) or (
+                hasattr(streamer, "is_symbol_ws_fresh") and streamer.is_symbol_ws_fresh(sym, max_age_sec=10.0)
+            )
             by_ts: dict[int, BarModel] = {b.ts: b for b in resp.bars}
             for lb in overlay:
                 if filter_rth and lb.session != "regular":
                     continue
                 if (cur := by_ts.get(lb.ts)) is not None:
-                    by_ts[lb.ts] = cur.model_copy(update={"high": max(cur.high, lb.high), "low": min(cur.low, lb.low), "close": lb.close, "volume": max(cur.volume, lb.volume)})
+                    by_ts[lb.ts] = cur.model_copy(update={
+                        "high": max(cur.high, lb.high),
+                        "low": min(cur.low, lb.low),
+                        "close": lb.close if use_overlay_close else cur.close,
+                        "volume": max(cur.volume, lb.volume),
+                    })
                 else:
                     by_ts[lb.ts] = lb
             resp = resp.model_copy(update={"bars": [by_ts[ts] for ts in sorted(by_ts)][-limit:]})
@@ -51,9 +59,14 @@ async def get_bars(
 
 
 @router.get("/quote", response_model=QuoteModel)
-async def get_quote(request: Request, symbol: str = Query(..., min_length=1, max_length=32)):
+async def get_quote(
+    request: Request,
+    symbol: str = Query(..., min_length=1, max_length=32),
+    refresh: bool = Query(default=False),
+):
     streamer = getattr(request.app.state, "streamer", None)
-    if streamer is not None and (fresh := streamer.get_fresh_quote(symbol, max_age_sec=30.0)) is not None:
+    max_age = 2.0 if refresh else 30.0
+    if streamer is not None and (fresh := streamer.get_fresh_quote(symbol, max_age_sec=max_age)) is not None:
         return fresh
     try:
         quote = await request.app.state.provider.fetch_quote(symbol)

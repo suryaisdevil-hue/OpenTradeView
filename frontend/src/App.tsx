@@ -108,6 +108,9 @@ export default function App() {
   const sockRef = useRef<ReturnType<typeof createQuoteSocket> | null>(null);
   const quoteBufferRef = useRef<Map<string, Quote>>(new Map());
   const quoteFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastQuoteTickAtRef = useRef<number>(0);
+  const lastQuoteTickBySymbolRef = useRef<Map<string, number>>(new Map());
+  const lastBarTickByPairRef = useRef<Map<string, number>>(new Map());
 
   const subscribedSymbolsKey = useMemo(() => {
     const ordered: string[] = [];
@@ -144,12 +147,31 @@ export default function App() {
     const sock = createQuoteSocket(
       (msg) => {
         if (msg.type === "quote" && msg.data) {
+          const now = Date.now();
+          if (msg.data.price != null) {
+            const sym = msg.data.symbol.trim().toUpperCase();
+            lastQuoteTickAtRef.current = now;
+            lastQuoteTickBySymbolRef.current.set(sym, now);
+            const cur = useAppStore.getState();
+            if (cur.streamStatus.connected && cur.streamStatus.mode === "polling") {
+              setStreamStatus({ mode: "live" });
+            }
+          }
           quoteBufferRef.current.set(msg.data.symbol, msg.data);
           if (!quoteFlushTimerRef.current) {
             quoteFlushTimerRef.current = setTimeout(flushQuotes, 300);
           }
-        } else if (msg.type === "bar" && msg.symbol && msg.interval && msg.bar) upsertLiveBar(msg.symbol, msg.interval, msg.bar as Bar);
-        else if (msg.type === "stream_status") {
+        } else if (msg.type === "bar" && msg.symbol && msg.interval && msg.bar) {
+          const now = Date.now();
+          const sym = msg.symbol.trim().toUpperCase();
+          lastQuoteTickAtRef.current = now;
+          lastBarTickByPairRef.current.set(`${sym}:${msg.interval}`, now);
+          const cur = useAppStore.getState();
+          if (cur.streamStatus.connected && cur.streamStatus.mode === "polling") {
+            setStreamStatus({ mode: "live" });
+          }
+          upsertLiveBar(msg.symbol, msg.interval, msg.bar as Bar);
+        } else if (msg.type === "stream_status") {
           setStreamStatus({
             ...(msg.mode ? { mode: msg.mode } : {}),
             ...(msg.provider ? { provider: msg.provider } : {}),
@@ -176,27 +198,41 @@ export default function App() {
     };
   }, [authChecked, authRequired, authenticated, upsertQuotesBatch, upsertLiveBar, setStreamStatus, pushAlertToast, bumpQuantUpdateSeq, showToast]);
 
-  // Automatic 2.5s live polling fallback whenever WebSocket is unavailable, blocked by HTTPS proxy, or reconnecting
+  // Automatic 2.5s live polling fallback whenever WebSocket is disconnected OR silent (>3.5s without a real tick for the active symbol)
   useEffect(() => {
     if (!authChecked || (authRequired && !authenticated)) return;
     let cancelled = false;
     let inFlight = false;
+    const WS_STALL_MS = 3_500;
+
+    const getLastWsTickForPane = (symbol: string, interval: string) => {
+      const sym = symbol.trim().toUpperCase();
+      return Math.max(
+        lastQuoteTickBySymbolRef.current.get(sym) ?? 0,
+        lastBarTickByPairRef.current.get(`${sym}:${interval}`) ?? 0
+      );
+    };
 
     const pollTick = async () => {
       if (cancelled || inFlight || document.hidden) return;
       const st = useAppStore.getState();
-      if (st.streamStatus.connected && st.streamStatus.mode === "live") return;
       if (st.replay.active) return;
 
       const targets = st.panes.filter((p) => Boolean(p.symbol));
       const active = targets.find((p) => p.id === st.activePaneId) ?? targets[0];
       if (!active) return;
 
+      const now = Date.now();
+      const lastTickForActive = getLastWsTickForPane(active.symbol, active.interval);
+      if (st.streamStatus.connected && now - lastTickForActive <= WS_STALL_MS && now - lastQuoteTickAtRef.current <= WS_STALL_MS) {
+        return;
+      }
+
       inFlight = true;
       try {
         const [quoteRes, barsRes] = await Promise.allSettled([
-          api.getQuote(active.symbol),
-          api.getBars(active.symbol, active.interval, active.sessionMode, true, { limit: 5 }),
+          api.getQuote(active.symbol, true),
+          api.getBars(active.symbol, active.interval, active.sessionMode, true, { limit: 10 }),
         ]);
 
         if (cancelled) return;
@@ -219,7 +255,8 @@ export default function App() {
         }
         if (gotFresh) {
           const curStatus = useAppStore.getState().streamStatus;
-          if (!curStatus.connected || curStatus.mode !== "live") {
+          const postPollLastTick = getLastWsTickForPane(active.symbol, active.interval);
+          if (!curStatus.connected || Date.now() - postPollLastTick > WS_STALL_MS) {
             setStreamStatus({ mode: "polling", provider: "http_poll" });
           }
         }
@@ -232,7 +269,7 @@ export default function App() {
       void pollTick();
     }, 2_500);
 
-    // Kick once shortly after mount in case WS handshake is rejected quickly by proxy
+    // Kick once shortly after mount in case WS handshake is rejected or stays silent behind proxy
     const initialKick = window.setTimeout(() => {
       void pollTick();
     }, 1_800);
