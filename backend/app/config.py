@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     telegram_api_base: str = "https://api.telegram.org"
+    genesis_alert_webhook_url: str = ""
+    genesis_alert_webhook_secret: str = ""
+    openview_headless_only: bool = False
 
 
 settings = Settings()

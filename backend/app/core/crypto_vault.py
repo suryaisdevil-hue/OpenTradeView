@@ -16,6 +16,10 @@ _VERSION_PREFIX = "ov1:"
 
 def _resolve_master_secret(db_path: str | None = None) -> bytes:
     """Load or generate a persistent 32-byte master key (stored in .quant_master.key beside the DB with mode 0600)."""
+    if getattr(settings, "openview_headless_only", False):
+        raise PermissionError(
+            "Blocked: OPENVIEW_HEADLESS_ONLY=true forbids generating, loading, or using exchange credential master keys."
+        )
     configured = getattr(settings, "openview_quant_secret", "").strip()
     if configured:
         return hashlib.sha256(f"openview-quant-master:{configured}".encode("utf-8")).digest()

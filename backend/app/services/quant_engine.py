@@ -799,6 +799,8 @@ class QuantEngine(PeriodicTask):
         detail: str,
         template: str = "blue",
     ) -> None:
+        if getattr(settings, "openview_headless_only", False):
+            return
         enabled, url, secret = self._resolve_feishu_channel()
         if enabled and url:
             card = _build_quant_feishu_card(

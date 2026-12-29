@@ -225,6 +225,35 @@ class AlertEngine(PeriodicTask):
             bars[-1] = last.model_copy(update={"high": max(last.high, live_q.price), "low": min(last.low, live_q.price), "close": live_q.price})
         return bars
 
+    @staticmethod
+    async def send_genesis_alert_webhook(
+        webhook_url: str,
+        secret: str,
+        alert_payload: dict[str, Any],
+    ) -> tuple[bool, str]:
+        """POST a triggered alert to GENESIS OS (`X-OpenTradeView-Secret`), SSRF-checked, zero Telegram tokens on HF."""
+        clean_url = (webhook_url or "").strip()
+        clean_secret = (secret or "").strip()
+        if not clean_url or not clean_secret:
+            return False, "GENESIS alert webhook not configured"
+        try:
+            safe_url = validate_safe_url(clean_url, require_https=True)
+        except Exception as exc:
+            return False, f"Unsafe GENESIS webhook URL: {getattr(exc, 'detail', str(exc))}"
+        try:
+            resp = await get_http_client().post(
+                safe_url,
+                json=alert_payload,
+                headers={"X-OpenTradeView-Secret": clean_secret},
+                timeout=8.0,
+            )
+            if resp.status_code >= 400:
+                return False, f"GENESIS webhook returned HTTP {resp.status_code}"
+            return True, "Forwarded to GENESIS OS"
+        except Exception as exc:
+            masked = str(exc).replace(clean_secret, "***")
+            return False, f"GENESIS webhook request failed: {masked}"
+
     async def _dispatch_trigger(self, alert: AlertModel, message: str, trigger_price: float | None) -> AlertLogModel | None:
         now, new_status = int(time.time()), ("triggered" if alert.condition.once else alert.status)
         with get_db(self.db_path, write=True) as conn:
@@ -237,11 +266,32 @@ class AlertEngine(PeriodicTask):
         full_msg = f"[{alert.symbol} {alert.interval}] {message}" + (f" (Note: {alert.condition.note})" if alert.condition.note else "")
         feishu_result: dict[str, Any] = {"enabled": alert.channels.feishu, "sent": False, "detail": "Disabled"}
         if alert.channels.feishu:
-            card = build_feishu_card(symbol=alert.symbol, interval=alert.interval, price=trigger_price, title=f"OpenView Market Alert: {alert.symbol}", message=full_msg, triggered_at=now)
-            ok, detail = await send_feishu_notification(alert.channels.feishu_webhook_url or settings.feishu_webhook_url, alert.channels.feishu_webhook_secret or settings.feishu_webhook_secret, card)
-            feishu_result = {"enabled": True, "sent": ok, "detail": detail}
+            if getattr(settings, "openview_headless_only", False):
+                feishu_result = {"enabled": True, "sent": False, "detail": "Blocked by OPENVIEW_HEADLESS_ONLY"}
+            else:
+                card = build_feishu_card(symbol=alert.symbol, interval=alert.interval, price=trigger_price, title=f"OpenView Market Alert: {alert.symbol}", message=full_msg, triggered_at=now)
+                ok, detail = await send_feishu_notification(alert.channels.feishu_webhook_url or settings.feishu_webhook_url, alert.channels.feishu_webhook_secret or settings.feishu_webhook_secret, card)
+                feishu_result = {"enabled": True, "sent": ok, "detail": detail}
 
-        payload = {"interval": alert.interval, "price": trigger_price, "kind": alert.condition.kind, "channels": alert.channels.model_dump(exclude={"feishu_webhook_secret"}), "feishu": feishu_result}
+        genesis_result: dict[str, Any] = {"enabled": bool(settings.genesis_alert_webhook_url and settings.genesis_alert_webhook_secret), "sent": False, "detail": "Not configured"}
+        if genesis_result["enabled"]:
+            g_ok, g_detail = await self.send_genesis_alert_webhook(
+                settings.genesis_alert_webhook_url,
+                settings.genesis_alert_webhook_secret,
+                {
+                    "alert_id": alert.id,
+                    "symbol": alert.symbol,
+                    "interval": alert.interval,
+                    "condition_kind": alert.condition.kind,
+                    "trigger_price": trigger_price,
+                    "message": message,
+                    "note": alert.condition.note,
+                    "triggered_at": now,
+                },
+            )
+            genesis_result = {"enabled": True, "sent": g_ok, "detail": g_detail}
+
+        payload = {"interval": alert.interval, "price": trigger_price, "kind": alert.condition.kind, "channels": alert.channels.model_dump(exclude={"feishu_webhook_secret"}), "feishu": feishu_result, "genesis_webhook": genesis_result}
         log_id = str(uuid.uuid4())
         with get_db(self.db_path, write=True) as conn:
             conn.execute("INSERT INTO alert_logs (id, alert_id, symbol, message, payload_json, triggered_at) VALUES (?, ?, ?, ?, ?, ?)", (log_id, alert.id, alert.symbol, full_msg, json.dumps(payload, ensure_ascii=False), now))

@@ -25,6 +25,34 @@ from app.services.quant_engine import QuantEngine
 from app.services.streamer import QuoteStreamer
 
 PUBLIC_API_PATHS = {"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout"}
+_MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_HEADLESS_BLOCKED_PREFIXES = (
+    "/api/quant/credentials",
+    "/api/quant/unlock",
+    "/api/quant/emergency-stop",
+    "/api/alerts/test-feishu",
+    "/api/alerts/test-telegram",
+)
+_HEADLESS_BLOCKED_MUTATION_PREFIXES = (
+    "/api/quant/config",
+    "/api/quant/bots",
+)
+
+
+def is_headless_blocked_request(method: str, path: str) -> bool:
+    """Return True when a route must be hard-blocked (HTTP 403) under OPENVIEW_HEADLESS_ONLY=true."""
+    norm_path = (path or "").rstrip("/") or "/"
+    norm_method = (method or "GET").upper()
+    for prefix in _HEADLESS_BLOCKED_PREFIXES:
+        if norm_path == prefix or norm_path.startswith(f"{prefix}/"):
+            return True
+    if norm_method in _MUTATING_METHODS:
+        for prefix in _HEADLESS_BLOCKED_MUTATION_PREFIXES:
+            if norm_path == prefix or norm_path.startswith(f"{prefix}/"):
+                return True
+    return False
+
+
 DEFAULT_LOCAL_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -89,7 +117,8 @@ def create_app(
             archiver.start()
             streamer.start()
             alert_engine.start()
-            quant_engine.start()
+            if not getattr(settings, "openview_headless_only", False):
+                quant_engine.start()
         try:
             yield
         finally:
@@ -132,9 +161,28 @@ def create_app(
                 return JSONResponse(status_code=401, content={"detail": "Access password required"})
         return await call_next(request)
 
+    @app.middleware("http")
+    async def headless_only_middleware(request: Request, call_next):
+        if getattr(settings, "openview_headless_only", False):
+            if is_headless_blocked_request(request.method, request.url.path):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": (
+                            "Blocked: OPENVIEW_HEADLESS_ONLY=true disables credential storage, "
+                            "live trading bots, emergency-stop, and direct external notifications."
+                        )
+                    },
+                )
+        return await call_next(request)
+
     @app.get("/api/health")
     def health_check():
-        return {"status": "ok", "service": "openview-backend"}
+        return {
+            "status": "ok",
+            "service": "openview-backend",
+            "headless_only": bool(getattr(settings, "openview_headless_only", False)),
+        }
 
     for r in (
         auth_router,
