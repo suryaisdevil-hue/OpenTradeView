@@ -266,9 +266,12 @@ class AlertEngine(PeriodicTask):
         full_msg = f"[{alert.symbol} {alert.interval}] {message}" + (f" (Note: {alert.condition.note})" if alert.condition.note else "")
         feishu_result: dict[str, Any] = {"enabled": alert.channels.feishu, "sent": False, "detail": "Disabled"}
         if alert.channels.feishu:
-            card = build_feishu_card(symbol=alert.symbol, interval=alert.interval, price=trigger_price, title=f"OpenView Market Alert: {alert.symbol}", message=full_msg, triggered_at=now)
-            ok, detail = await send_feishu_notification(alert.channels.feishu_webhook_url or settings.feishu_webhook_url, alert.channels.feishu_webhook_secret or settings.feishu_webhook_secret, card)
-            feishu_result = {"enabled": True, "sent": ok, "detail": detail}
+            if getattr(settings, "openview_headless_only", False):
+                feishu_result = {"enabled": True, "sent": False, "detail": "Blocked by OPENVIEW_HEADLESS_ONLY"}
+            else:
+                card = build_feishu_card(symbol=alert.symbol, interval=alert.interval, price=trigger_price, title=f"OpenView Market Alert: {alert.symbol}", message=full_msg, triggered_at=now)
+                ok, detail = await send_feishu_notification(alert.channels.feishu_webhook_url or settings.feishu_webhook_url, alert.channels.feishu_webhook_secret or settings.feishu_webhook_secret, card)
+                feishu_result = {"enabled": True, "sent": ok, "detail": detail}
 
         genesis_result: dict[str, Any] = {"enabled": bool(settings.genesis_alert_webhook_url and settings.genesis_alert_webhook_secret), "sent": False, "detail": "Not configured"}
         if genesis_result["enabled"]:
